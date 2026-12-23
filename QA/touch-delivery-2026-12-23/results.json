@@ -1,0 +1,140 @@
+{
+  "source_commit": "80ceb8d1f367fcd1abc5596509ea90d6bcef481a",
+  "previous_commit": "2707e3d73d5a06b404c8b196df739c52e3b16bd5",
+  "gradle_toolchain": {
+    "gradle": "8.10.2",
+    "android_api": 35,
+    "jdk": 17,
+    "kotlin": "2.0.21",
+    "robolectric": "4.14.1"
+  },
+  "total": {
+    "tests": 62,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "suites": [
+    {
+      "name": "com.wheellab.app.TouchDeliveryQaTest",
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "name": "com.wheellab.app.VisualQaTest",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "name": "com.wheellab.gesture.FingerprintAnchorTest",
+      "tests": 5,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "name": "com.wheellab.gesture.GestureIntentReplayTest",
+      "tests": 10,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "name": "com.wheellab.gesture.GestureStressTest",
+      "tests": 3,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "name": "com.wheellab.gesture.LegacyIconContrastTest",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "name": "com.wheellab.gesture.PauseDeliveryTest",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "name": "com.wheellab.gesture.RingEdgeTest",
+      "tests": 3,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "name": "com.wheellab.gesture.RingTrackTest",
+      "tests": 11,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "name": "com.wheellab.gesture.SearchKeysTest",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "name": "com.wheellab.gesture.WheelEngineTest",
+      "tests": 17,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "name": "com.wheellab.gesture.WheelOrderTest",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    }
+  ],
+  "holdout": {
+    "deliberate_correct": 360,
+    "deliberate_total": 360,
+    "wrong_app": 0,
+    "missed": 0,
+    "multiple": 0,
+    "negative_total": 405,
+    "false_activation": 0
+  },
+  "old_engine_targeted_test_failures": [
+    "stationarySamplesAndNoEventsHaveSamePauseSemantics",
+    "tapDoubleTapHoldAndInterruption"
+  ],
+  "frames": {
+    "02-expanded-first.png": {
+      "old_sha256": "79b40c4d99855991a519ed5eefe6b8be5240b6c2785e764c963a0cc50d58cb84",
+      "new_sha256": "79b40c4d99855991a519ed5eefe6b8be5240b6c2785e764c963a0cc50d58cb84",
+      "equal_rgb_pixels": true
+    },
+    "03-expanded-scrolled.png": {
+      "old_sha256": "5f5cb1d8b89d65ee888890cee90e514a43465dcc346eb57ce2a91d538af435c7",
+      "new_sha256": "5f5cb1d8b89d65ee888890cee90e514a43465dcc346eb57ce2a91d538af435c7",
+      "equal_rgb_pixels": true
+    },
+    "10-confirm-preview.png": {
+      "old_sha256": "d2fda7361dd46119bdd95fd4a7c03df9407d63174b8f8530c90df2d6f46a4cd1",
+      "new_sha256": "d2fda7361dd46119bdd95fd4a7c03df9407d63174b8f8530c90df2d6f46a4cd1",
+      "equal_rgb_pixels": true
+    },
+    "11-redirected-motion.png": {
+      "old_sha256": "5f5cb1d8b89d65ee888890cee90e514a43465dcc346eb57ce2a91d538af435c7",
+      "new_sha256": "5f5cb1d8b89d65ee888890cee90e514a43465dcc346eb57ce2a91d538af435c7",
+      "equal_rgb_pixels": true
+    }
+  },
+  "apk_created": false,
+  "real_device_tested": false
+}
