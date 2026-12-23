@@ -10,7 +10,7 @@ import kotlin.math.*
  */
 internal class ThumbOrbit {
     data class Motion(val active:Boolean,val distance:Double,val preview:Double=0.0,
-                      val direction:Int=0,val confirm:Int?=null,val hold:Boolean=false,val previewTarget:Int?=null,val linearExit:Boolean=false,val linear:Boolean=false)
+                      val direction:Int=0,val confirm:Int?=null,val hold:Boolean=false,val previewTarget:Int?=null,val linear:Boolean=false)
     private data class Departure(val start:Point,val center:Point,val selected:Int,val direction:Int,
                                  val paused:Boolean,val startingRadius:Double, val low:Double,val high:Double,
                                  var lateral:Double=0.0,var backward:Double=0.0,var forward:Double=0.0,
@@ -19,6 +19,7 @@ internal class ThumbOrbit {
     private val points=ArrayDeque<Point>()
     private var center:Point?=null
     private var linearMode=false
+    private var linearY=0.0
     private var radius=0.0
     private var winding=0.0
     private var reverseTravel=0.0
@@ -61,7 +62,7 @@ internal class ThumbOrbit {
 
     fun reset(p:Point){
         points.clear();points.add(p);remainder=0.0;minY=p.y;maxY=p.y;pathDistance=0.0;selections.clear()
-        center=null;linearMode=false;radius=0.0;winding=0.0;reverseTravel=0.0;oppositeBends=0;paused=false;departure=null;straightTrial=null
+        center=null;linearMode=false;linearY=p.y;radius=0.0;winding=0.0;reverseTravel=0.0;oppositeBends=0;paused=false;departure=null;straightTrial=null
     }
     fun pause(p:Point){
         points.clear();points.add(p);remainder=0.0
@@ -175,10 +176,15 @@ internal class ThumbOrbit {
                     abs(x)>=(if(fast)18.0 else 27.0) && (!fast||radial>=abs(x)*.48)
             }
             if(horizontalCorridor(5,true)||horizontalCorridor(7,false)){
-                reset(p);linearMode=true
-                return Motion(false,0.0,linearExit=true,linear=true)
+                if(!linearMode){linearMode=true;departure=null;straightTrial=null}
+                linearY=old.y
             }
         }
+        val pushHorizontal=linearMode&&center!=null&&abs(p.y-linearY)<=10.0&&abs(dy)<=max(2.0,abs(dx)*.8)
+        if(!pushHorizontal)linearMode=false
+        // Continue fitting the orbit even while transporting horizontally:
+        // the latent winding and envelope still protect the next curved turn.
+        if(pushHorizontal){departure=null;straightTrial=null;paused=false}
         val bend=if(added)geometry() else null
         val globalBend=if(added&&center!=null)broadGeometry() else null
         var c=center
@@ -211,6 +217,10 @@ internal class ThumbOrbit {
             center=c;radius+=(bend.radius-radius)*a
         }
         if(c==null){minY=min(minY,p.y);maxY=max(maxY,p.y);return Motion(false,0.0,linear=linearMode)}
+        if(pushHorizontal){
+            minY=min(minY,p.y);maxY=max(maxY,p.y)
+            return Motion(true,dx,linear=true)
+        }
         val r0=dist(c,old);val r1=dist(c,p)
         val radial=abs(r1-r0)
         val vertical=abs(dy)>abs(dx)*1.20
@@ -261,19 +271,11 @@ internal class ThumbOrbit {
                 val offOrbit=abs(rd-radius)>=max(13.0,radius*.30) || rd<=max(7.0,radius*.45)
                 val outside=if(d.direction<0)p.y<d.low-12.0 else p.y>d.high+12.0
                 val radialStraight=span>=y*.65&&abs(rd-d.startingRadius)>=y*.55&&deviation<max(2.5,y*.065)
-                // A truly straight stroke that has already left the observed loop
-                // can be committed at the configured distance rather than
-                // waiting for the additional ambiguous-tangent allowance.
-                // This route requires the full chord to be straight AND outside
-                // the old orbit; a radial estimate alone never authorizes it.
-                val clearExit=!d.paused&&outside&&offOrbit&&bend==null&&span>=departureSize&&
-                    y>=config.swipeDistance&&x<=y*.28+2.0&&d.lateral<=y*.40+4.0&&
-                    deviation<=max(2.6,y*.06)&&d.backward<=y*.10+2.0
-                if(clearExit || straight&&(d.paused||span>=departureSize&&offOrbit&&(outside||radialStraight)))
+                if(straight&&(d.paused||span>=departureSize&&offOrbit&&(outside||radialStraight)))
                     return Motion(true,0.0,1.0,d.direction,d.selected,true)
                 // A clear radial departure previews and freezes the selected
                 // item. An ordinary arc tangent keeps moving instead.
-                val credible=(d.paused||span>=max(6.0,y*.42)&&x<=y*.25+2.0)&&y>=18.0
+                val credible=(d.paused||span>=max(6.0,y*.42)&&x<=y*.25+2.0)&&y>=8.0
                 if(credible)return Motion(true,0.0,(y/required).coerceIn(0.0,.98),d.direction,hold=true,previewTarget=d.selected)
                 // Ignore the first few ambiguous dp to avoid changing the app
                 // at the beginning of a deliberate radial stroke.

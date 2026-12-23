@@ -158,7 +158,6 @@ class WheelEngine(var config: WheelConfig = WheelConfig()) {
                 !arcDrag && radius(touchStart)>18.0 && linearConfirm==null,linearConfirm!=null||arcDrag)
             else VerticalIntent.Decision()
         val o=if(!arcDrag)orbit.update(old,p,selected,config,!tentative.suppressScroll,linearConfirm!=null) else null
-        if(o?.linearExit==true){angular.reset();mode=GestureMode.MICRO;horizontalRun=30.0;vertical.reset();turnStart=null}
         val decision=if(o?.active==true){
             vertical.reset();turnStart=null
             VerticalIntent.Decision(o.hold,o.preview,o.direction,o.confirm)
@@ -200,7 +199,7 @@ class WheelEngine(var config: WheelConfig = WheelConfig()) {
             velocity*=exp(-dt/.080)
             // Ease toward the detent captured at the start of a retrospective
             // straight departure, so preview and launch agree.
-            o?.previewTarget?.takeIf { decision.progress>=.47 }?.let { target->
+            o?.previewTarget?.let { target->
                 setPosition(position+(target-position)*(1-exp(-dt/.032)))
                 if(abs(position-target)<.04)setPosition(target.toDouble())
             }
@@ -218,8 +217,8 @@ class WheelEngine(var config: WheelConfig = WheelConfig()) {
                 -ad/directTrack!!.stepRadians*gain.direct(distance,dt)
             }
         }else if(o?.active==true){
-            mode=GestureMode.ROTATION
-            -o.distance/config.step*config.rotationGain*gain.thumb(o.distance,dt,config.acceleration)
+            mode=if(o.linear)GestureMode.MICRO else GestureMode.ROTATION
+            -o.distance/config.step*(if(o.linear)1.0 else config.rotationGain*gain.thumb(o.distance,dt,config.acceleration))
         }else{
             val polarWeight=angular.blend(radius(effectiveOld),r1,ad,config.deadZone,dt)
             val weight=if(o?.linear==true || horizontalRun>=16.0 && abs(deltaX)>abs(dy)*2.2 && !orbit.active)0.0 else polarWeight

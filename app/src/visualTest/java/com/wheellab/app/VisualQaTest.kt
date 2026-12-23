@@ -174,6 +174,22 @@ class VisualQaTest {
         assertTrue("vertical candidate must preview",engine.intentProgress>.20)
         assertEquals(selectedBefore,engine.selected)
         snapshot(root,"10-confirm-preview",w,h)
+        // A tentative vertical move must not displace the selected icon.
+        // Compare the center area in two actual Android Canvas renders,
+        // not a mocked layout calculation.
+        val output=File(System.getProperty("wheel.visual.out") ?: "build/visual-qa")
+        val priorFrame=BitmapFactory.decodeFile(File(output,"08-direct-track-regrab.png").absolutePath)
+        val previewFrame=BitmapFactory.decodeFile(File(output,"10-confirm-preview.png").absolutePath)
+        val selectedSlot=track.slot(engine.selected-engine.position)
+        val sx=(selectedSlot.center.x*dp+screenView[0]-screenRoot[0]).toInt()
+        val sy=(selectedSlot.center.y*dp+screenView[1]-screenRoot[1]).toInt()
+        val half=(track.iconSize*dp*.42).toInt()
+        var changed=0
+        for(py in (sy-half).coerceAtLeast(0)..(sy+half).coerceAtMost(h-1))
+            for(px in (sx-half).coerceAtLeast(0)..(sx+half).coerceAtMost(w-1))
+                if(priorFrame.getPixel(px,py)!=previewFrame.getPixel(px,py))changed++
+        assertTrue("tentative vertical intent shifted or changed selected icon: $changed pixels",changed<=8)
+        priorFrame.recycle();previewFrame.recycle()
         for(i in 1..15){advance(10);touch(view,MotionEvent.ACTION_MOVE,x-i*2*density,y-20*density,down)}
         assertEquals(0.0,engine.intentProgress,0.0)
         assertTrue("redirect cannot close or launch the wheel",view.isExpanded())

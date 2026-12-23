@@ -37,6 +37,18 @@ class FeedbackRegressionTest {
             }
         }
     }
+    @Test fun freshHorizontalDragFromBothSidesOfAnchor(){
+        for(y0 in listOf(-25.0,25.0))for(direction in listOf(-1.0,1.0)){
+            val e=positioned();val before=e.position
+            e.begin(p(8.0,y0),2000)
+            for(i in 1..28){
+                val prev=e.position
+                assertEquals(Outcome.None,e.move(p(8+direction*i*3,y0+2*sin(i*.24)),2000+i*12L))
+                if(i>=9)assertTrue("off-center direction $direction y=$y0",(e.position-prev)*direction<=.001)
+            }
+            assertTrue((e.position-before)*direction< -3.0)
+        }
+    }
     @Test fun bothThumbAndRailFlickCoastButPausedOrHeldRemainPrecise(){
         for(zone in 0..2)for(dt in listOf(8L,16L)) {
             val e=positioned()
