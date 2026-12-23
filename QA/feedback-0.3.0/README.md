@@ -34,3 +34,5 @@ Run the normal Android + native Canvas test task with `-PvisualQa=true` and the 
 - Native Canvas validation at the prior checkpoint shows identical selected icon pixels before and during a 20dp tentative vertical stroke. Final source is re-run at Android entry point prior to merging.
 - Additional independent 240 variable-size two-loop trajectories: 0 false launches or closes, 240/240 deliberate after-pause confirmations (baseline also 240/240).
 - Simulated rapid releases after 256ms physical strokes: horizontal thumb +4.89 detents, loop +11.64, direct belt +3.45, against -0.11, -0.36, +2.45 respectively in 0.3.0. Settling spans about 0.74–1.01 seconds instead of 0.21–0.36. Values are conditional on the exact fixture, not general promises.
+
+Final Android entry-point validation: 78/78 tests, including actual batched MotionEvent adapter and Android Native Canvas pixel comparison. No APK assembled or signed.
