@@ -1,0 +1,28 @@
+--- Holdout
+positive correct=360 wrong=0 miss=0 multiple=0; negative count=405 false=0
+--- EccentricHoldout
+ellipses=180 false=0 low movement=0; after-pause confirm=180/180
+--- EccentricIndependent
+ellipses=251 false=0 low movement=0; after-pause confirm=251/251
+--- EccentricDirection
+ellipses=206 false=0 low movement=1 wrongDirection=0 maxStep=1.04; after-pause confirm=206/206
+--- QuickConfirmGrid
+cases=75 loopFalse=0 confirm=75 exact=49 withinOne=75 miss=0 previewMismatch=0 >1Off=0 meanCommitTravel=68.5
+--- QuickConfirm
+m=-1 dt=4 jitter=false before=39 outcome=Launch(index=39) distance=70.6 predicted=39
+m=-1 dt=4 jitter=true before=39 outcome=Launch(index=39) distance=64.1 predicted=39
+m=-1 dt=8 jitter=false before=39 outcome=Launch(index=39) distance=70.6 predicted=39
+m=-1 dt=8 jitter=true before=39 outcome=Launch(index=39) distance=64.8 predicted=39
+m=-1 dt=16 jitter=false before=39 outcome=Launch(index=39) distance=72.0 predicted=39
+m=-1 dt=16 jitter=true before=39 outcome=Launch(index=40) distance=54.7 predicted=40
+m=1 dt=4 jitter=false before=61 outcome=Launch(index=60) distance=69.8 predicted=60
+m=1 dt=4 jitter=true before=61 outcome=Launch(index=60) distance=55.4 predicted=60
+m=1 dt=8 jitter=false before=61 outcome=Launch(index=61) distance=66.2 predicted=61
+m=1 dt=8 jitter=true before=61 outcome=Launch(index=61) distance=80.6 predicted=61
+m=1 dt=16 jitter=false before=61 outcome=Launch(index=61) distance=66.2 predicted=61
+m=1 dt=16 jitter=true before=61 outcome=Launch(index=61) distance=60.5 predicted=61
+--- GainMeasure
+720 ms, finger distance=2 slots, actual=2.000, final=2.00
+300 ms, finger distance=2 slots, actual=2.204, final=4.00
+140 ms, finger distance=2 slots, actual=3.471, final=8.00
+90 ms, finger distance=2 slots, actual=3.716, final=10.00

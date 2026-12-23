@@ -1,5 +1,5 @@
 # WheelLab 01 — 单手应用波轮
-普通 Android 应用；com.wheellab.app，已发布测试版 0.2.0（versionCode 2），Android 10+。没有 HOME / SECONDARY_HOME / 桌面角色、悬浮窗和 notification/accessibility 服务，无网络权限。以系统应用列表里的普通图标打开。它只是应用内模拟指纹触点后的操作，不实际介入指纹认证、Launcher 或 SystemUI。
+普通 Android 应用；com.wheellab.app，已发布测试版 0.3.0（versionCode 3），Android 10+。没有 HOME / SECONDARY_HOME / 桌面角色、悬浮窗和 notification/accessibility 服务，无网络权限。以系统应用列表里的普通图标打开。它只是应用内模拟指纹触点后的操作，不实际介入指纹认证、Launcher 或 SystemUI。
 
 ## 操作
 - 默认触点参照用户截图：全屏 X=50%、Y=75.93%，自动扣除状态栏、导航栏及标题区。需要微调时，点顶部「调试」，用「拖动校准圆心」或 X/Y（操作区相对比例）；可设置模拟来源、手选 2–4 个固定应用并保存。退出调试即可看到圆心。
