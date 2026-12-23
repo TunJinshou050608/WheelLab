@@ -73,7 +73,8 @@ class WheelEngine(var config: WheelConfig = WheelConfig()) {
         last=p;touchStart=p;lastTime=timeMs;down=true;arcDrag=fromArc
         directTrack=if(fromArc)track else null
         velocity=0.0;resetRecognition()
-        activated=fromArc
+        activated=fromArc || radius(p)>=max(18.0,config.deadZone*3.0)
+        if(activated && !fromArc)angular.reset(established=true)
         mode=if(fromArc) GestureMode.ARC_DRAG else GestureMode.READY
     }
     private fun radius(p: Point) = directTrack?.radiusAt(p) ?: hypot(p.x-origin.x,p.y-origin.y)
@@ -100,7 +101,7 @@ class WheelEngine(var config: WheelConfig = WheelConfig()) {
         val r0=radius(old);val r1=radius(p)
         // Vertical and rotary evidence run in parallel on the raw path, before
         // transport is applied, so a change of mind never waits for a mode switch.
-        val decision=vertical.update(old,p,r0,r1,selected,config)
+        val decision=vertical.update(old,p,r0,r1,selected,config,mode==GestureMode.ROTATION)
         val wasVertical=intentProgress>0
         intentProgress=decision.progress;intentDirection=decision.direction
         if(decision.confirmedIndex!=null){

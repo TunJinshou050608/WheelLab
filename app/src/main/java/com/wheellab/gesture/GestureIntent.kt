@@ -18,21 +18,27 @@ internal class VerticalIntent {
         val start:Point, val direction:Int, val nearInput:Boolean,
         var selection:Int, var minRadius:Double,var maxRadius:Double,
         var forward:Double=0.0,var backward:Double=0.0,var horizontal:Double=0.0,
-        var lateralRun:Double=0.0,var armed:Boolean=false
+        var lateralRun:Double=0.0,var armed:Boolean=false,var orbital:Boolean=false
     )
     private var candidate:Candidate?=null
     fun reset(){candidate=null}
 
-    fun update(old:Point,p:Point,r0:Double,r1:Double,selected:Int,config:WheelConfig):Decision{
+    fun update(old:Point,p:Point,r0:Double,r1:Double,selected:Int,config:WheelConfig,rotating:Boolean):Decision{
         val dx=p.x-old.x;val dy=p.y-old.y
         val xStep=abs(dx);val yStep=abs(dy)
-        fun start():Candidate? =
+        fun start(orbit:Boolean=rotating):Candidate? =
             if(yStep>.10 && yStep>=xStep*1.12)
                 Candidate(old,if(dy>0)1 else -1,r0<max(18.0,config.deadZone*3.0),
-                    selected,r0,r0)
+                    selected,r0,r0,orbital=orbit)
             else null
         var c=candidate?:start()
         if(c==null)return Decision()
+        // Established rotary motion may pass through a vertical tangent without
+        // becoming a confirmation. A new radial departure proposes a new stroke
+        // at the currently visible selection, rather than carrying an old tangent.
+        if(c.orbital && yStep>=xStep*1.25 && abs(r1-r0)>.18){
+            c=start(false)?:c
+        }
         fun accumulate(a:Candidate){
             val flow=dy*a.direction
             a.forward+=max(0.0,flow);a.backward+=max(0.0,-flow)
@@ -61,12 +67,15 @@ internal class VerticalIntent {
         val radial=c.maxRadius-c.minRadius
         val coherent=y>=6.5 && x<=max(9.0,y*.54+3.0) &&
             c.horizontal<=y*.72+8.0 && c.backward<=y*.25+4.0
-        val radialReady=c.nearInput || radial>=max(3.5,y*.22)
-        if(!c.armed && coherent && radialReady){
-            c.armed=true
-            // Lock the app which is visibly selected at the moment intent becomes clear.
-            c.selection=selected
+        val radialReady=c.nearInput || radial>=max(3.0,y*.17)
+        // A straight stroke is held from its first credible sample; a circular
+        // tangent proves itself by changing x while staying almost constant in r.
+        if(!c.armed && !c.nearInput && y>=12.0 &&
+            radial<max(2.2,y*.13) && x>=max(1.0,y*.065)){
+            c.orbital=true
         }
+        if(c.orbital)return Decision()
+        if(!c.armed && coherent && radialReady)c.armed=true
         val threshold=config.swipeDistance
         val isStraight=y>=threshold && x<=y*.42+4.0 &&
             c.horizontal<=y*.65+6.0 && c.backward<=y*.20+4.0
@@ -75,16 +84,16 @@ internal class VerticalIntent {
             return Decision(true,1.0,c.direction,c.selection)
         if(c.armed)
             return Decision(true,(y/threshold).coerceIn(0.0,.99),c.direction)
-        // Very early straight motion at the input anchor should not disturb the
-        // selected app. A tangent far away still scrolls while evidence gathers.
-        return Decision(c.nearInput && y>=0 && yStep>xStep*1.35)
+        // Pending vertical evidence is a reversible hold. It must not silently
+        // rotate to a different app while the user is trying to confirm.
+        return Decision(y>=0 && yStep>=xStep*.85)
     }
 }
 
 /** Ramped transport between a thumb's linear micro motion and polar rotation. */
 internal class AngularIntent {
     private var confidence=0.0
-    fun reset(){confidence=0.0}
+    fun reset(established:Boolean=false){confidence=if(established)1.0 else 0.0}
     fun blend(r0:Double,r1:Double,angle:Double,deadZone:Double,dt:Double):Double{
         val floor=max(16.0,deadZone*3.0)
         val radiusWeight=RingEdge.smooth((min(r0,r1)-floor)/20.0)
