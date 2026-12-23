@@ -52,6 +52,10 @@ class WheelEngine(var config: WheelConfig = WheelConfig()) {
     private var stopTarget = 0.0
     private var rawSpeed=0.0
     private var turnStart:Point?=null
+    private var horizontalRun=0.0
+    private var cornerTravel=0.0
+    private var linearConfirm:Point?=null
+    private var linearDirection=0
     private val vertical=VerticalIntent()
     private val angular=AngularIntent()
     private val orbit=ThumbOrbit()
@@ -66,7 +70,7 @@ class WheelEngine(var config: WheelConfig = WheelConfig()) {
         resetRecognition()
     }
     private fun resetRecognition(){
-        vertical.reset();angular.reset();orbit.reset(last);gain.reset();intentProgress=0.0;intentDirection=0;activated=false;turnStart=null;rawSpeed=0.0
+        vertical.reset();angular.reset();orbit.reset(last);gain.reset();intentProgress=0.0;intentDirection=0;activated=false;turnStart=null;rawSpeed=0.0;horizontalRun=0.0;cornerTravel=0.0;linearConfirm=null;linearDirection=0
     }
     fun close() {
         isOpen=false;down=false;locked=false;velocity=0.0;mode=GestureMode.CLOSED
@@ -109,6 +113,33 @@ class WheelEngine(var config: WheelConfig = WheelConfig()) {
         if(elapsed>=85L){
             vertical.reset();angular.reset();orbit.pause(old);gain.reset();velocity=0.0;turnStart=null;rawSpeed=0.0
             mode=if(arcDrag)GestureMode.ARC_DRAG else GestureMode.READY
+            horizontalRun=0.0;cornerTravel=0.0;linearConfirm=null
+        }
+        // A sustained horizontal micro stroke followed by an abrupt vertical
+        // departure is a command, not a rounded turn around the thumb.
+        if(!arcDrag&&!orbit.active){
+            val ax=abs(dx);val ay=abs(dy)
+            val start=linearConfirm
+            if(start!=null){
+                val v=(p.y-start.y)*linearDirection
+                if(v< -4.0||abs(p.x-start.x)>max(12.0,v*.55+5.0)){
+                    linearConfirm=null;horizontalRun=0.0;cornerTravel=0.0
+                }
+            }
+            if(linearConfirm==null){
+                if(ax>=ay*1.8){
+                    if(mode==GestureMode.ROTATION)horizontalRun=0.0 else horizontalRun+=ax
+                    cornerTravel=0.0
+                }else if(ay>=ax*1.3){
+                    if(horizontalRun>=16.0&&cornerTravel<=7.0&&mode!=GestureMode.ROTATION){
+                        linearConfirm=old;linearDirection=if(dy<0)-1 else 1
+                    }
+                    horizontalRun=0.0;cornerTravel=0.0
+                }else{
+                    cornerTravel+=hypot(dx,dy)
+                    if(cornerTravel>7.0)horizontalRun=0.0
+                }
+            }
         }
         // A thumb slows as it changes its mind. Detect a material slowdown with
         // a vertical component, and briefly retain the current detent until
@@ -122,9 +153,9 @@ class WheelEngine(var config: WheelConfig = WheelConfig()) {
         // Vertical and rotary evidence run in parallel on the raw path, before
         // transport is applied, so a change of mind never waits for a mode switch.
         val tentative=if(!orbit.active||arcDrag)vertical.update(old,p,r0,r1,selected,config,mode==GestureMode.ROTATION,
-                !arcDrag && radius(touchStart)>18.0 && hypot(old.x-touchStart.x,old.y-touchStart.y)<16.0)
+                !arcDrag && radius(touchStart)>18.0 && linearConfirm==null,linearConfirm!=null||arcDrag)
             else VerticalIntent.Decision()
-        val o=if(!arcDrag)orbit.update(old,p,selected,config,!tentative.suppressScroll) else null
+        val o=if(!arcDrag)orbit.update(old,p,selected,config,!tentative.suppressScroll,linearConfirm!=null) else null
         val decision=if(o?.active==true){
             vertical.reset();turnStart=null
             VerticalIntent.Decision(o.hold,o.preview,o.direction,o.confirm)
@@ -164,6 +195,12 @@ class WheelEngine(var config: WheelConfig = WheelConfig()) {
         if(decision.suppressScroll||turning){
             mode=if(decision.suppressScroll)GestureMode.VERTICAL else GestureMode.MICRO
             velocity*=exp(-dt/.035)
+            // Ease toward the detent captured at the start of a retrospective
+            // straight departure, so preview and launch agree.
+            o?.previewTarget?.let { target->
+                setPosition(position+(target-position)*(1-exp(-dt/.032)))
+                if(abs(position-target)<.04)setPosition(target.toDouble())
+            }
             if(intentProgress>0)angular.reset()
             return Outcome.None
         }

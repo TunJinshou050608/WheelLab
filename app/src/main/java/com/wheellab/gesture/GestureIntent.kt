@@ -26,7 +26,7 @@ internal class VerticalIntent {
     private var candidate:Candidate?=null
     fun reset(){candidate=null}
 
-    fun update(old:Point,p:Point,r0:Double,r1:Double,selected:Int,config:WheelConfig,rotating:Boolean,ambiguousStart:Boolean=false):Decision{
+    fun update(old:Point,p:Point,r0:Double,r1:Double,selected:Int,config:WheelConfig,rotating:Boolean,ambiguousStart:Boolean=false,straightCommand:Boolean=false):Decision{
         val dx=p.x-old.x;val dy=p.y-old.y
         val xStep=abs(dx);val yStep=abs(dy)
         fun start(orbit:Boolean=rotating):Candidate? =
@@ -85,7 +85,7 @@ internal class VerticalIntent {
             val u=wrapAngle(a2-a1);val v=wrapAngle(a3-a2)
             coherentCurve=u*v>0&&min(abs(u),abs(v))>.07&&abs(u+v)>.42
         }
-        if(y>=22.0&&deviation>max(5.0,y*.125)||coherentCurve){
+        if(y>=22.0&&deviation>max(5.8,y*.14) || !straightCommand&&coherentCurve){
             candidate=null
             return Decision()
         }
@@ -103,8 +103,9 @@ internal class VerticalIntent {
         }
         if(c.orbital)return Decision()
         if(!c.armed && coherent && radialReady)c.armed=true
-        val threshold=config.swipeDistance+if(c.ambiguousStart)12.0 else 0.0
-        val isStraight=y>=threshold && x<=y*.32+3.5 &&
+        val threshold=config.swipeDistance+if(c.ambiguousStart)12.0+(if(deviation>2.5||x>8.0)10.0 else 0.0) else 0.0
+        val isStraight=y>=threshold && x<=y*(if(c.ambiguousStart).32 else .42)+4.0 &&
+            (!c.ambiguousStart||deviation<=max(3.8,y*.075)) &&
             c.horizontal<=y*.65+6.0 && c.backward<=y*.20+4.0
         val departed=radial>=max(11.0,threshold*.26) || c.nearInput
         if(c.armed && isStraight && departed)

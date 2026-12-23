@@ -300,7 +300,7 @@ class WheelView(context: Context, config: WheelConfig, x:Float, y:Float,
             pen.pathEffect=DashPathEffect(floatArrayOf(4f,5f),0f)
             c.drawLine(16f,y,w-16f,y,pen);c.drawLine(x,16f,x,h-16f,pen)
             pen.pathEffect=null
-            c.circle(x,y,27f,ink,1.4f);c.circle(x,y,3f,ink)
+            c.circle(x,y,FingerprintAnchor.HIT_RADIUS_DP.toFloat(),ink,1.4f);c.circle(x,y,3f,ink)
             c.text("拖动校准圆心",x.coerceIn(74f,w-74f),(y-42f).coerceAtLeast(24f),13f,ink,true)
             c.text("${"%.0f".format(cxFrac*100)}% · ${"%.0f".format(cyFrac*100)}%",x.coerceIn(62f,w-62f),min(y+48f,h-12f),11f,soft)
             c.restore();return
@@ -312,8 +312,8 @@ class WheelView(context: Context, config: WheelConfig, x:Float, y:Float,
             // Almost invisible at rest: this is a simulated contact, not a knob.
             c.circle(x,y,3f,Color.rgb(221,221,219))
             if(activePointer!=-1&&allowHold){
-                reflectedLight.shader=RadialGradient(x,y,43f,intArrayOf(0x0B1C1C1C,0x001C1C1C),null,Shader.TileMode.CLAMP)
-                c.drawCircle(x,y,43f,reflectedLight)
+                reflectedLight.shader=RadialGradient(x,y,FingerprintAnchor.HIT_RADIUS_DP.toFloat(),intArrayOf(0x0B1C1C1C,0x001C1C1C),null,Shader.TileMode.CLAMP)
+                c.drawCircle(x,y,FingerprintAnchor.HIT_RADIUS_DP.toFloat(),reflectedLight)
                 reflectedLight.shader=null
             }
         }else{

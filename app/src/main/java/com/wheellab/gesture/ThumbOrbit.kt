@@ -10,9 +10,9 @@ import kotlin.math.*
  */
 internal class ThumbOrbit {
     data class Motion(val active:Boolean,val distance:Double,val preview:Double=0.0,
-                      val direction:Int=0,val confirm:Int?=null,val hold:Boolean=false)
+                      val direction:Int=0,val confirm:Int?=null,val hold:Boolean=false,val previewTarget:Int?=null)
     private data class Departure(val start:Point,val center:Point,val selected:Int,val direction:Int,
-                                 val paused:Boolean,val startingRadius:Double,
+                                 val paused:Boolean,val startingRadius:Double, val low:Double,val high:Double,
                                  var lateral:Double=0.0,var backward:Double=0.0,var forward:Double=0.0,
                                  var minRadius:Double=startingRadius,var maxRadius:Double=startingRadius,
                                  val path:MutableList<Point> = mutableListOf(start))
@@ -20,18 +20,45 @@ internal class ThumbOrbit {
     private var center:Point?=null
     private var radius=0.0
     private var winding=0.0
+    private var reverseTravel=0.0
     private var remainder=0.0
     private var departure:Departure?=null
     private var paused=false
+    private var straightTrial:Point?=null
+    private var trialSelection=0
+    private var trialDirection=0
+    private var minY=0.0
+    private var maxY=0.0
+    private var pathDistance=0.0
+    private data class SelectionSample(val distance:Double,val point:Point,val index:Int)
+    private val selections=ArrayDeque<SelectionSample>()
+    private fun corridorSelection(end:Point,direction:Int,fallback:Int):Int{
+        // Work backwards over a bounded recent corridor. Direction is only
+        // observable retrospectively when a tangent straightens; keep the
+        // detent at the start of that stroke, not the later radial threshold.
+        for((i,a) in selections.withIndex()){
+            val dy=(end.y-a.point.y)*direction;val dx=end.x-a.point.x
+            val chord=hypot(dx,dy)
+            if(dy !in 15.0..62.0||abs(dx)>max(4.0,dy*.20)||chord<1.0)continue
+            var straight=true
+            for(j in i+1 until selections.size){
+                val q=selections[j].point
+                val deviation=abs(dx*(q.y-a.point.y)-(end.y-a.point.y)*(q.x-a.point.x))/chord
+                if(deviation>2.8 || (q.y-a.point.y)*direction< -2.5){straight=false;break}
+            }
+            if(straight)return a.index
+        }
+        return fallback
+    }
     val active get()=center!=null
 
     fun reset(p:Point){
-        points.clear();points.add(p);remainder=0.0
-        center=null;radius=0.0;winding=0.0;paused=false;departure=null
+        points.clear();points.add(p);remainder=0.0;minY=p.y;maxY=p.y;pathDistance=0.0;selections.clear()
+        center=null;radius=0.0;winding=0.0;reverseTravel=0.0;paused=false;departure=null;straightTrial=null
     }
     fun pause(p:Point){
         points.clear();points.add(p);remainder=0.0
-        departure=null;paused=center!=null
+        departure=null;paused=center!=null;straightTrial=null;selections.clear()
     }
     private fun dist(a:Point,b:Point)=hypot(a.x-b.x,a.y-b.y)
     private fun heading(a:Point,b:Point)=atan2(b.y-a.y,b.x-a.x)
@@ -52,13 +79,34 @@ internal class ThumbOrbit {
         while(next<=len+1e-9){
             val t=(next/len).coerceAtMost(1.0)
             val sample=Point(from.x+(to.x-from.x)*t,from.y+(to.y-from.y)*t)
-            points.addLast(sample);if(points.size>13)points.removeFirst()
+            points.addLast(sample);if(points.size>17)points.removeFirst()
             next+=5.0;added=true
         }
         remainder=(remainder+len)%5.0
         return added
     }
-    private fun geometry():Pair<Pair<Point,Double>,Double>?{
+    private data class Bend(val center:Point,val radius:Double,val sign:Double,val broad:Boolean)
+    private fun broadGeometry():Bend?{
+        if(points.size<9)return null
+        // A distributed turn over 40–80 physical dp is very different from
+        // an L-shaped instruction or a handful of noisy points at its corner.
+        for(n in listOf(17,15,13,11,9)){
+            if(points.size<n)continue
+            val i=points.size-n
+            val recent=(i until points.size).map{points[it]}
+            if(min(recent.maxOf{it.x}-recent.minOf{it.x},recent.maxOf{it.y}-recent.minOf{it.y})<16)continue
+            val headings=(0 until n-2 step 2).map{heading(recent[it],recent[it+2])}
+            val turns=headings.zipWithNext().map{(a,b)->wrapAngle(b-a)}
+            val total=turns.sum();val energy=turns.sumOf{abs(it)}
+            if(abs(total)<.66||energy<=0||abs(total)/energy<.79||
+                turns.maxOf{abs(it)}>energy*.58||turns.count{it*sign(total)>.085}<3)continue
+            val fit=fit(recent.first(),recent[n/2],recent.last())?:continue
+            return Bend(fit.first,fit.second,sign(total),true)
+        }
+        return null
+    }
+    private fun geometry():Bend?{
+        if(center==null)broadGeometry()?.let{return it}
         if(points.size<7)return null
         // A vertical or horizontal stroke with small tremor cannot establish
         // an orbit. Require a meaningful extent on both axes and a genuine
@@ -87,37 +135,68 @@ internal class ThumbOrbit {
         if(center==null&&!reversed&&
             (abs(u+v)<.73||min(abs(u),abs(v))<.20||min(abs(u),abs(v))/max(abs(u),abs(v))<.44))return null
         val fit=fit(a,b,d)?:return null
-        return fit to sign(u+v)
+        return Bend(fit.first,fit.second,sign(u+v),false)
     }
     private fun tangential(c:Point,from:Point,to:Point):Double{
         val x=(from.x+to.x)*.5-c.x;val y=(from.y+to.y)*.5-c.y
         val r=hypot(x,y)
         return if(r<5.0)0.0 else (x*(to.y-from.y)-y*(to.x-from.x))/r
     }
-    fun update(old:Point,p:Point,selected:Int,config:WheelConfig,allowAcquire:Boolean=true):Motion{
+    fun update(old:Point,p:Point,selected:Int,config:WheelConfig,allowAcquire:Boolean=true,forceLinear:Boolean=false):Motion{
         val dx=p.x-old.x;val dy=p.y-old.y;val len=hypot(dx,dy)
+        pathDistance+=len
+        if(selections.isEmpty()||pathDistance-selections.last().distance>=2.0||selections.last().index!=selected)
+            selections.addLast(SelectionSample(pathDistance,old,selected))
+        while(selections.size>1&&(selections.first().distance<pathDistance-85.0||selections.size>64))selections.removeFirst()
         val added=sample(old,p)
         val bend=if(added)geometry() else null
+        val globalBend=if(added&&center!=null)broadGeometry() else null
         var c=center
-        if(c==null&&bend!=null&&allowAcquire){
-            c=bend.first.first;center=c;radius=bend.first.second;winding=bend.second
-        } else if(c!=null&&bend!=null&&departure==null&&!paused){
-            val fit=bend.first.first
+        if(c==null&&bend!=null&&!forceLinear&&(allowAcquire||bend.broad)){
+            c=bend.center;center=c;radius=bend.radius;winding=bend.sign
+        } else if(c!=null){
+            // A local ellipse fit can briefly turn the wrong way. Reverse only
+            // after sustained opposing tangent motion together with evidence
+            // of actual backtracking or a distributed opposite bend.
+            val tangent=tangential(c,old,p)
+            if(tangent*winding<0&&abs(tangent)>=len*.48)reverseTravel+=len
+            else reverseTravel=max(0.0,reverseTravel-len*1.6)
+            val n=points.size
+            val retrace=n>=5&&(max(0,n-8)..n-4).any{dist(points[it],points.last())<6.0}
+            if(reverseTravel>=8.0&&(retrace||globalBend!=null&&globalBend.sign!=winding)){
+                winding=-winding;reverseTravel=0.0
+            }
+        }
+        if(c!=null&&bend!=null&&bend.sign==winding&&departure==null&&!paused){
+            val fit=bend.center
             // An eccentric ellipse has a migrating local center. Limit each
             // update rather than snapping to an unstable three-point estimate.
             val diff=dist(c,fit)
             val a=(.30*len/5.0).coerceIn(.04,.32)*min(1.0,40.0/max(40.0,diff))
             c=Point(c.x+(fit.x-c.x)*a,c.y+(fit.y-c.y)*a)
-            center=c;radius+=(bend.first.second-radius)*a
-            winding=bend.second
+            center=c;radius+=(bend.radius-radius)*a
         }
-        if(c==null)return Motion(false,0.0)
+        if(c==null){minY=min(minY,p.y);maxY=max(maxY,p.y);return Motion(false,0.0)}
         val r0=dist(c,old);val r1=dist(c,p)
         val radial=abs(r1-r0)
         val vertical=abs(dy)>abs(dx)*1.20
+        val direction=if(dy<0)-1 else 1
+        val n=points.size
+        val localStraight=if(n>=7)abs(wrapAngle(heading(points[n-4],points[n-1])-
+            heading(points[n-7],points[n-4])))<.25 else false
+        if(!vertical || bend!=null || !localStraight || trialDirection!=direction)straightTrial=null
+        if(vertical&&bend==null&&localStraight&&straightTrial==null){
+            straightTrial=points[n-4]
+            // A departure becomes observable after several dp. Refer to the
+            // selection at the beginning of the straight corridor, not the
+            // later point at which radial confidence finally crosses a gate.
+            trialSelection=selections.minByOrNull{abs(it.distance-(pathDistance-28.0))}?.index?:selected
+            trialDirection=direction
+        }
         var d=departure
         if(d==null && vertical && (paused || (radial>=len*.58 && bend==null))){
-            d=Departure(old,c,selected,if(dy<0)-1 else 1,paused,r0)
+            val target=if(paused)selected else corridorSelection(old,direction,selected)
+            d=Departure(old,c,target,direction,paused,r0,min(minY,c.y-radius),max(maxY,c.y+radius))
             departure=d
         }
         if(paused && !vertical)paused=false
@@ -141,25 +220,41 @@ internal class ThumbOrbit {
             if(reject){departure=null;paused=false}
             else {
                 val span=d.maxRadius-d.minRadius
-                val straight=y>=config.swipeDistance&&x<=y*.40+4.0&&d.lateral<=y*.60+4.0&&d.backward<=y*.15+3.0&&deviation<=y*.13+1.0
+                val required=config.swipeDistance+if(d.paused)0.0 else 8.0
+                val straight=y>=required&&d.backward<=y*.15+3.0&&
+                    (if(d.paused) x<=y*.40+4.0&&d.lateral<=y*.60+4.0&&deviation<=y*.13+1.0
+                    else x<=y*.18+2.0&&d.lateral<=y*.30+4.0&&deviation<=max(3.5,y*.085))
                 val departureSize=max(17.0,config.swipeDistance*.45)
                 val offOrbit=abs(rd-radius)>=max(13.0,radius*.30) || rd<=max(7.0,radius*.45)
-                if(straight&&(d.paused||span>=departureSize&&offOrbit))
+                val outside=if(d.direction<0)p.y<d.low-12.0 else p.y>d.high+12.0
+                val radialStraight=span>=y*.65&&abs(rd-d.startingRadius)>=y*.55&&deviation<max(2.5,y*.065)
+                if(straight&&(d.paused||span>=departureSize&&offOrbit&&(outside||radialStraight)))
                     return Motion(true,0.0,1.0,d.direction,d.selected,true)
                 // A clear radial departure previews and freezes the selected
                 // item. An ordinary arc tangent keeps moving instead.
                 val credible=(d.paused||span>=max(6.0,y*.42))&&y>=5.0
-                if(credible)return Motion(true,0.0,(y/config.swipeDistance).coerceIn(0.0,.98),d.direction,hold=true)
+                if(credible)return Motion(true,0.0,(y/required).coerceIn(0.0,.98),d.direction,hold=true,previewTarget=d.selected)
                 // Ignore the first few ambiguous dp to avoid changing the app
                 // at the beginning of a deliberate radial stroke.
                 if(d.paused||radial>=len*.65)return Motion(true,0.0,hold=true)
             }
         }
+        if(departure==null){minY=min(minY,p.y);maxY=max(maxY,p.y)}
         val t=tangential(c,old,p)
         // Length-based transport is continuous and bounded even if the path
         // crosses the physical fingerprint. Actual tangent sign permits reversal.
-        val sign=if(abs(t)>len*.20)sign(t) else winding
-        val distance=sign*len*(.65+.35*(abs(t)/max(len,1e-6)).coerceIn(0.0,1.0))
+        val fraction=(abs(t)/max(len,1e-6)).coerceIn(0.0,1.0)
+        val trial=straightTrial
+        val soften=if(trial!=null&&vertical&&bend==null)
+            1.0-.75*RingEdge.smooth((dist(old,trial)-8.0)/20.0)*RingEdge.smooth((radial/max(len,1e-6)-.18)/.44)
+            else 1.0
+        // Near-radial noise must not creep the belt in the previous winding
+        // direction. Use signed tangential displacement unless a current bend
+        // supplies affirmative rotational evidence.
+        val coherentMotion=points.size>=3&&dist(points[points.size-3],points.last())>=6.5
+        val distance=(if(coherentMotion&&(fraction>.20||bend!=null))
+            winding*len*(.60+.40*fraction)*(if(reverseTravel>3.0).35 else 1.0)
+            else t)*soften
         return Motion(true,distance)
     }
 }

@@ -164,16 +164,18 @@ class TouchDeliveryQaTest {
         for((dx,dy) in listOf(40f to 0f,-35f to 24f,0f to -43f)){
             val r=Rig()
             try {
-                r.send(MotionEvent.ACTION_DOWN,r.x+dx*r.density,r.y+dy*r.density)
+                advance(100)
+                val startX=r.x+dx*r.density;val startY=r.y+dy*r.density
+                r.send(MotionEvent.ACTION_DOWN,startX,startY)
                 advance(280)
                 assertTrue("off-center hold $dx,$dy should open",r.view.isExpanded())
                 // A straight swipe from the actual landing point must not rotate
                 // around the old fingerprint center before confirmation.
                 for(i in 1..20){
                     advance(10)
-                    r.send(MotionEvent.ACTION_MOVE,r.x+dx*r.density,r.y+(dy-i*4)*r.density)
+                    r.send(MotionEvent.ACTION_MOVE,startX,startY-i*4*r.density)
                 }
-                assertEquals(listOf(r.entries[0].app.id),r.launches)
+                assertEquals("off-center $dx,$dy mode="+r.engine.mode+" progress="+r.engine.intentProgress,listOf(r.entries[0].app.id),r.launches)
             }finally{r.finish()}
         }
         val r=Rig()
@@ -181,6 +183,58 @@ class TouchDeliveryQaTest {
             r.send(MotionEvent.ACTION_DOWN,r.x+52*r.density,r.y)
             advance(400);assertFalse(r.view.isExpanded())
         }finally{r.finish()}
+    }
+
+    @Test fun videoDerivedPathsThroughActualViewNeverLaunch(){
+        for((index,path) in VideoDerivedGestureTest().paths.withIndex()){
+            val r=Rig()
+            try{
+                r.open()
+                val samples=path.split(";").map{it.split(",").map(String::toDouble)}
+                val first=samples.first()
+                r.send(MotionEvent.ACTION_DOWN,r.x+first[1].toFloat()*r.density,r.y+first[2].toFloat()*r.density)
+                for((a,b) in samples.zipWithNext()){
+                    val n=kotlin.math.ceil((b[0]-a[0])/12).toInt().coerceAtLeast(1)
+                    for(i in 1..n){
+                        val u=i.toDouble()/n
+                        advance(((b[0]-a[0])/n).toLong().coerceAtLeast(1))
+                        val x=(a[1]+(b[1]-a[1])*u).toFloat()
+                        val y=(a[2]+(b[2]-a[2])*u).toFloat()
+                        r.send(MotionEvent.ACTION_MOVE,r.x+x*r.density,r.y+y*r.density)
+                        assertTrue("video path $index must not dismiss",r.view.isExpanded())
+                        assertTrue("video path $index must not launch",r.launches.isEmpty())
+                    }
+                }
+                r.send(MotionEvent.ACTION_CANCEL);advance(500)
+                assertTrue(r.view.isExpanded());assertTrue(r.launches.isEmpty())
+            }finally{r.finish()}
+        }
+    }
+
+    @Test fun directTrackGainIsObservableThroughActualMotionEvents(){
+        fun run(step:Long):Pair<Double,Double>{
+            val r=Rig()
+            try{
+                r.open()
+                val track=r.view.javaClass.getDeclaredMethod("ringTrack").apply{isAccessible=true}.invoke(r.view) as RingTrack
+                r.send(MotionEvent.ACTION_DOWN,(track.apex.x*r.density).toFloat(),(track.apex.y*r.density).toFloat())
+                for(i in 1..20){
+                    advance(step)
+                    val p=track.slot(-i/10.0).center
+                    r.send(MotionEvent.ACTION_MOVE,(p.x*r.density).toFloat(),(p.y*r.density).toFloat())
+                }
+                val before=r.engine.position
+                val end=track.slot(-2.0).center
+                r.send(MotionEvent.ACTION_UP,(end.x*r.density).toFloat(),(end.y*r.density).toFloat())
+                advance(900)
+                assertTrue(r.view.isExpanded());assertTrue(r.launches.isEmpty())
+                return before to r.engine.position
+            }finally{r.finish()}
+        }
+        val slow=run(40);val quick=run(7)
+        assertEquals(2.0,slow.first,.02)
+        assertTrue(quick.first>slow.first*1.25)
+        assertTrue(quick.second>quick.first)
     }
 
 }

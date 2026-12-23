@@ -42,4 +42,18 @@ class AdaptiveGainTest {
         assertTrue(inc.last()>1.7)
         g.reset();assertEquals(1.0,g.direct(1.0,.01),1e-9)
     }
+    @Test fun heldThumbTremorAfterRotationDoesNotCreepOrLaunch(){
+        val e=WheelEngine().apply{open(o,168);begin(Point(o.x+33,o.y),0)}
+        for(i in 1..240){
+            val a=-i*2*Math.PI/240
+            assertEquals(Outcome.None,e.move(Point(o.x+33*cos(a),o.y+33*sin(a)),i*8L))
+        }
+        val selected=e.selected
+        for(i in 1..300){
+            val p=Point(o.x+33+1.6*sin(i*.73),o.y+1.6*cos(i*.61))
+            assertEquals(Outcome.None,e.move(p,1920+i*8L))
+        }
+        assertTrue("stationary thumb moved detents: $selected -> "+e.selected,abs(e.selected-selected)<=1)
+    }
+
 }
