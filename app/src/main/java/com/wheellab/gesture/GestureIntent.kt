@@ -18,7 +18,8 @@ internal class VerticalIntent {
         val start:Point, val direction:Int, val nearInput:Boolean,
         var selection:Int, var minRadius:Double,var maxRadius:Double,
         var forward:Double=0.0,var backward:Double=0.0,var horizontal:Double=0.0,
-        var lateralRun:Double=0.0,var armed:Boolean=false,var orbital:Boolean=false
+        var lateralRun:Double=0.0,var armed:Boolean=false,var orbital:Boolean=false,
+        val establishedOrbit:Boolean=orbital
     )
     private var candidate:Candidate?=null
     fun reset(){candidate=null}
@@ -37,7 +38,8 @@ internal class VerticalIntent {
         // becoming a confirmation. A new radial departure proposes a new stroke
         // at the currently visible selection, rather than carrying an old tangent.
         if(c.orbital && yStep>=xStep*1.25 && abs(r1-r0)>max(.035,yStep*.09)){
-            c=start(false)?:c
+            if(c.establishedOrbit)c=start(false)?:c
+            else c.orbital=false // keep the initial stroke evidence of a tentative straight swipe
         }
         fun accumulate(a:Candidate){
             val flow=dy*a.direction

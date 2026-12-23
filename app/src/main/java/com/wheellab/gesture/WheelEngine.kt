@@ -49,6 +49,8 @@ class WheelEngine(var config: WheelConfig = WheelConfig()) {
     private var locked = false
     private var velocity = 0.0
     private var stopTarget = 0.0
+    private var rawSpeed=0.0
+    private var turnStart:Point?=null
     private val vertical=VerticalIntent()
     private val angular=AngularIntent()
 
@@ -61,7 +63,7 @@ class WheelEngine(var config: WheelConfig = WheelConfig()) {
         resetRecognition()
     }
     private fun resetRecognition(){
-        vertical.reset();angular.reset();intentProgress=0.0;intentDirection=0;activated=false
+        vertical.reset();angular.reset();intentProgress=0.0;intentDirection=0;activated=false;turnStart=null;rawSpeed=0.0
     }
     fun close() {
         isOpen=false;down=false;locked=false;velocity=0.0;mode=GestureMode.CLOSED
@@ -99,9 +101,19 @@ class WheelEngine(var config: WheelConfig = WheelConfig()) {
             return Outcome.None
         }
         val r0=radius(old);val r1=radius(p)
+        val speed=hypot(dx,dy)/dt
+        // A thumb slows as it changes its mind. Detect a material slowdown with
+        // a vertical component, and briefly retain the current detent until
+        // the next few physical dp establish the new direction, not a timer.
+        if(!arcDrag && activated && turnStart==null && elapsed<85L &&
+            (mode==GestureMode.MICRO||mode==GestureMode.ROTATION) &&
+            rawSpeed>=100.0 && speed<rawSpeed*.50 && abs(dy)>abs(dx)*.15){
+            turnStart=old
+        }
+        rawSpeed=speed
         // Android may send no MOVE events while the finger pauses. On restart
         // do not inherit a half-finished hypothesis or fling from that pause.
-        if(elapsed>=85L){vertical.reset();angular.reset();velocity=0.0;mode=if(arcDrag)GestureMode.ARC_DRAG else GestureMode.READY}
+        if(elapsed>=85L){vertical.reset();angular.reset();velocity=0.0;turnStart=null;mode=if(arcDrag)GestureMode.ARC_DRAG else GestureMode.READY}
         // Vertical and rotary evidence run in parallel on the raw path, before
         // transport is applied, so a change of mind never waits for a mode switch.
         val decision=vertical.update(old,p,r0,r1,selected,config,mode==GestureMode.ROTATION)
@@ -127,8 +139,18 @@ class WheelEngine(var config: WheelConfig = WheelConfig()) {
             effectiveOld=Point(touchStart.x+offsetX/net*config.deadZone,
                 touchStart.y+offsetY/net*config.deadZone)
         }
-        if(decision.suppressScroll){
-            mode=GestureMode.VERTICAL
+        val turn=turnStart
+        var turning=false
+        if(turn!=null){
+            val gx=abs(p.x-turn.x);val gy=abs(p.y-turn.y)
+            // Vertical recognizer owns the stroke once armed; otherwise a
+            // decisive horizontal continuation/reversal wins without waiting.
+            if(decision.progress>0.0 || gy>8.0 && gy>gx*1.1 || gx>max(6.0,config.deadZone) && gx>gy*1.7)
+                turnStart=null
+            else turning=true
+        }
+        if(decision.suppressScroll||turning){
+            mode=if(decision.suppressScroll)GestureMode.VERTICAL else GestureMode.MICRO
             velocity*=exp(-dt/.035)
             if(intentProgress>0)angular.reset()
             return Outcome.None
