@@ -320,6 +320,58 @@ class TouchDeliveryQaTest {
         }
     }
 
+    @Test fun directFlickCanBeCaughtAndPreciselyChosenFromFreeLowerRegion(){
+        for(confirm in listOf(false,true)){
+            val r=Rig()
+            try {
+                r.open()
+                val track=r.view.javaClass.getDeclaredMethod("ringTrack").apply{isAccessible=true}.invoke(r.view) as RingTrack
+                r.send(MotionEvent.ACTION_DOWN,(track.apex.x*r.density).toFloat(),(track.apex.y*r.density).toFloat())
+                for(i in 1..20){
+                    advance(5)
+                    val p=track.slot(-i/10.0).center
+                    r.send(MotionEvent.ACTION_MOVE,(p.x*r.density).toFloat(),(p.y*r.density).toFloat())
+                }
+                val end=track.slot(-2.0).center
+                r.send(MotionEvent.ACTION_UP,(end.x*r.density).toFloat(),(end.y*r.density).toFloat())
+                val released=r.engine.visualPosition
+                assertEquals("flick starts a real coast",GestureMode.INERTIA,r.engine.mode)
+                // Step the analytic motion clock explicitly: Robolectric Choreographer
+                // can drain all posted animation callbacks during an idleFor.
+                val inFlight=r.engine.tick(.048)
+                val caught=r.engine.visualPosition
+                assertTrue("must be a live coast",caught>released+.2)
+                assertTrue("expected an active coast, released=$released caught=$caught mode="+r.engine.mode,inFlight && r.engine.mode==GestureMode.INERTIA)
+                val px=r.view.width*.80f
+                val py=r.view.height*.88f
+                r.send(MotionEvent.ACTION_DOWN,px,py)
+                assertEquals("catch must not jump",caught,r.engine.visualPosition,1e-9)
+                advance(150)
+                assertEquals("catch must stop flight",caught,r.engine.visualPosition,1e-9)
+                for(i in 1..16){
+                    advance(22);r.send(MotionEvent.ACTION_MOVE,px-i*2*r.density,py)
+                }
+                assertTrue(r.engine.visualPosition>caught+.5)
+                assertTrue(r.launches.isEmpty())
+                val target=r.engine.selected
+                if(confirm){
+                    advance(120)
+                    for(i in 1..20){
+                        advance(10);r.send(MotionEvent.ACTION_MOVE,px-32*r.density,py-i*4*r.density)
+                        if(r.launches.isNotEmpty())break
+                    }
+                    r.send(MotionEvent.ACTION_UP,px-32*r.density,py-80*r.density)
+                    assertEquals(listOf(r.entries[target].app.id),r.launches)
+                }else{
+                    r.send(MotionEvent.ACTION_UP,px-32*r.density,py)
+                    advance(1800)
+                    assertTrue(r.view.isExpanded())
+                    assertTrue(r.launches.isEmpty())
+                }
+            } finally {r.finish()}
+        }
+    }
+
     @Test fun directTrackGainIsObservableThroughActualMotionEvents(){
         fun run(step:Long):Pair<Double,Double>{
             val r=Rig()
