@@ -28,7 +28,7 @@ class TouchDeliveryQaTest {
         @Suppress("UNCHECKED_CAST") return f.get(obj) as T
     }
 
-    private inner class Rig {
+    private inner class Rig(traceEnabled:Boolean=false) {
         val controller=Robolectric.buildActivity(Activity::class.java).setup()
         val activity=controller.get()
         val launches=mutableListOf<String>()
@@ -37,7 +37,7 @@ class TouchDeliveryQaTest {
             val id="qa.app$i"
             WheelItem(AppEntry(id,"App $i",searchKeys("App $i","app$i"),ComponentName(id,"$id.Main"),null))
         }
-        val view=WheelView(activity,WheelConfig(haptics=false),.5f,.76f,
+        val view=WheelView(activity,WheelConfig(haptics=false,trace=traceEnabled),.5f,.76f,
             {entries},{searches++},{ item->launches+=item.app.id;true},{},{_,_->})
         val density=view.resources.displayMetrics.density
         val x get()=view.width*.5f
@@ -71,11 +71,11 @@ class TouchDeliveryQaTest {
                 assertTrue(view.dispatchTouchEvent(event!!));event.recycle()
             }
         }
-        fun secondPointer(){
+        fun secondPointer(action:Int=MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT),primaryX:Float=x,primaryY:Float=y){
             val props=Array(2){i->MotionEvent.PointerProperties().apply{id=i;toolType=MotionEvent.TOOL_TYPE_FINGER}}
-            val coords=Array(2){i->MotionEvent.PointerCoords().apply{x=this@Rig.x+i*10;y=this@Rig.y;pressure=1f;size=1f}}
+            val coords=Array(2){i->MotionEvent.PointerCoords().apply{x=primaryX+i*10;y=primaryY;pressure=1f;size=1f}}
             val e=MotionEvent.obtain(down,SystemClock.uptimeMillis(),
-                MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT),
+                action,
                 2,props,coords,0,0,1f,1f,0,0,android.view.InputDevice.SOURCE_TOUCHSCREEN,0)
             assertTrue(view.dispatchTouchEvent(e));e.recycle()
         }
@@ -120,6 +120,79 @@ class TouchDeliveryQaTest {
                 assertEquals(0.0,r.engine.intentProgress,0.0)
             }finally{r.finish()}
         }
+    }
+
+    @Test fun longBatchedTraceRetainsWholeContactAndContinuesScrolling(){
+        val r=Rig(traceEnabled=true)
+        try{
+            r.open();r.send(MotionEvent.ACTION_DOWN)
+            val path=(1..960).map { i->
+                val a=-(i*2*Math.PI/160)
+                (30*(kotlin.math.cos(a)-1)).toFloat() to (30*kotlin.math.sin(a)).toFloat()
+            }
+            r.points(path,true)
+            val trace=field<ContactTrail>(r.view,"trace")
+            assertTrue("must not discard earlier touch samples",trace.points.size>240)
+            assertEquals(r.x/r.density.toDouble(),trace.points.first().x,1e-5)
+            assertEquals(r.y/r.density.toDouble(),trace.points.first().y,1e-5)
+            assertEquals(0,field<Int>(r.view,"activePointer"))
+            assertTrue(r.engine.selected>0);assertTrue(r.view.isExpanded())
+            assertTrue(r.launches.isEmpty())
+            r.send(MotionEvent.ACTION_CANCEL)
+            assertEquals("system cancellation marked distinctly","系统取消",field<String>(r.view,"traceStatus"))
+            assertTrue("cancel must retain historical diagnostic trail",trace.points.size>240)
+            assertEquals(-1,field<Int>(r.view,"activePointer"))
+            r.points(listOf(0f to -90f),false)
+            assertTrue(r.launches.isEmpty())
+        }finally{r.finish()}
+    }
+
+    @Test fun secondaryContactDoesNotStealOriginalPointer(){
+        val r=Rig(traceEnabled=true)
+        try{
+            r.open();r.send(MotionEvent.ACTION_DOWN)
+            r.points((1..14).map{(-it*4f) to 0f},true)
+            val px=r.x-56*r.density;val py=r.y
+            val prior=r.engine.position
+            r.secondPointer(primaryX=px,primaryY=py)
+            val trace=field<ContactTrail>(r.view,"trace")
+            assertTrue(trace.points.size>1)
+            assertEquals(0,field<Int>(r.view,"activePointer"))
+            assertTrue(field<Boolean>(r.view,"primarySuspended"))
+            // Primary movement during ambiguous contacts cannot launch.
+            r.secondPointer(action=MotionEvent.ACTION_MOVE,primaryX=px,primaryY=py-80*r.density)
+            assertTrue(r.launches.isEmpty())
+            assertEquals(prior,r.engine.position,1e-9)
+            // Secondary leaves; the *original* pointer resumes at the latest position.
+            r.secondPointer(action=MotionEvent.ACTION_POINTER_UP or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT),primaryX=px,primaryY=py-80*r.density)
+            assertFalse(field<Boolean>(r.view,"primarySuspended"))
+            val resumed=r.engine.position
+            for(i in 1..12){advance(10);r.send(MotionEvent.ACTION_MOVE,px-i*4*r.density,py-80*r.density)}
+            assertTrue(r.engine.position>resumed)
+            assertTrue(r.view.isExpanded());assertTrue(r.launches.isEmpty())
+            assertTrue(trace.points.size>15)
+            val selected=r.engine.selected;advance(150)
+            for(i in 1..18){
+                advance(10);r.send(MotionEvent.ACTION_MOVE,px-48*r.density,py-(80+i*4)*r.density)
+                if(r.launches.isNotEmpty())break
+            }
+            assertEquals(listOf(r.entries[selected].app.id),r.launches)
+        }finally{r.finish()}
+    }
+
+    @Test fun primaryLiftDoesNotTransferControlToSecondary(){
+        val r=Rig(traceEnabled=true)
+        try{
+            r.open();r.send(MotionEvent.ACTION_DOWN)
+            r.points((1..12).map{(-it*4f) to 0f},false)
+            r.secondPointer(primaryX=r.x-48*r.density)
+            r.secondPointer(action=MotionEvent.ACTION_POINTER_UP,primaryX=r.x-48*r.density)
+            assertEquals(-1,field<Int>(r.view,"activePointer"))
+            assertEquals("主触点离开",field<String>(r.view,"traceStatus"))
+            r.points((1..20).map{0f to (-it*4f)},false)
+            r.send(MotionEvent.ACTION_UP)
+            assertTrue(r.launches.isEmpty());assertTrue(r.view.isExpanded())
+        }finally{r.finish()}
     }
 
     @Test fun tapThenHoldAndTerminalTapDisplacement(){

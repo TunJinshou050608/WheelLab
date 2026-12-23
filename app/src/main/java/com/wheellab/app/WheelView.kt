@@ -25,10 +25,32 @@ class WheelView(context: Context, config: WheelConfig, x:Float, y:Float,
     private val handler=Handler(Looper.getMainLooper())
     private var snapshot:List<WheelItem> = emptyList()
     private var activePointer=-1
+    private var primarySuspended=false
+    private var primaryFromArc=false
+    private var traceStatus="无触点"
     private var downPoint=Point(0.0,0.0)
     private var lastPoint=downPoint
     private var allowHold=false
-    private var trace=mutableListOf<Point>()
+    private val trace=ContactTrail()
+    private val tracePath=Path()
+    private fun clearTrace(){trace.clear();tracePath.reset()}
+    private fun beginTrace(p:Point){
+        trace.begin(p);tracePath.reset();tracePath.moveTo(p.x.toFloat(),p.y.toFloat())
+    }
+    private fun appendTrace(p:Point){
+        if(!engine.config.trace)return
+        when(trace.add(p)){
+            ContactTrail.Change.NONE->{}
+            ContactTrail.Change.APPEND->tracePath.lineTo(p.x.toFloat(),p.y.toFloat())
+            ContactTrail.Change.REBUILD->{
+                tracePath.reset()
+                for((i,q) in trace.points.withIndex()){
+                    if(i==0)tracePath.moveTo(q.x.toFloat(),q.y.toFloat())
+                    else tracePath.lineTo(q.x.toFloat(),q.y.toFloat())
+                }
+            }
+        }
+    }
     private var frameTime=0L
     private var openStarted=0L
     private var closeStarted=0L
@@ -174,12 +196,14 @@ class WheelView(context: Context, config: WheelConfig, x:Float, y:Float,
             closingPosition=engine.position;closingSelected=engine.selected;closingItems=snapshot
         }else{closingItems=emptyList();closeStarted=0L}
         handler.removeCallbacks(hold);removeCallbacks(frame);engine.close();gate.cancel()
-        activePointer=-1;allowHold=false;snapshot=emptyList();trace.clear();invalidate()
+        activePointer=-1;primarySuspended=false;allowHold=false;parent?.requestDisallowInterceptTouchEvent(false);snapshot=emptyList();clearTrace();traceStatus="结束";invalidate()
         onStatus("01 · 单手应用波轮")
     }
-    fun suspendGesture(){
+    fun suspendGesture(keepTrace:Boolean=false,reason:String="已暂停"){
         handler.removeCallbacks(hold);removeCallbacks(frame);gate.cancel();engine.cancel()
-        activePointer=-1;allowHold=false;trace.clear();invalidate()
+        activePointer=-1;primarySuspended=false;allowHold=false;parent?.requestDisallowInterceptTouchEvent(false)
+        if(!keepTrace)clearTrace()
+        traceStatus=reason;invalidate()
     }
     fun resumeSettling(){if(engine.isOpen&&!calibrating)animateSettle()}
     private fun clickHaptic(){
@@ -209,9 +233,11 @@ class WheelView(context: Context, config: WheelConfig, x:Float, y:Float,
                 // An incidental touch on the background must not freeze an
                 // ongoing snap/fling, nor cancel it on a later pointer event.
                 if(!allowHold && (track==null || !track.contains(p))){
-                    activePointer=-1;gate.cancel();return true
+                    activePointer=-1;primarySuspended=false;gate.cancel();return true
                 }
-                activePointer=e.getPointerId(0);downPoint=p;lastPoint=p;trace.clear();trace.add(p)
+                activePointer=e.getPointerId(0);primarySuspended=false;primaryFromArc=!allowHold
+                downPoint=p;lastPoint=p;beginTrace(p);traceStatus="跟踪中"
+                parent?.requestDisallowInterceptTouchEvent(true)
                 if(allowHold) {
                     gate.down(p,e.eventTime)
                     if(!openOnDown)handler.postAtTime(hold,
@@ -224,13 +250,50 @@ class WheelView(context: Context, config: WheelConfig, x:Float, y:Float,
                 }
                 invalidate();return true
             }
-            MotionEvent.ACTION_POINTER_DOWN,MotionEvent.ACTION_POINTER_UP,MotionEvent.ACTION_CANCEL -> {
-                if(activePointer!=-1){suspendGesture();if(engine.isOpen)animateSettle()}
+            MotionEvent.ACTION_CANCEL -> {
+                if(activePointer!=-1){suspendGesture(keepTrace=true,reason="系统取消");if(engine.isOpen)animateSettle()}
+                return true
+            }
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                if(activePointer!=-1){
+                    // Do not transfer ownership or abandon the original finger.
+                    // While more than one contact is present, block all commands.
+                    handler.removeCallbacks(hold);removeCallbacks(frame);gate.cancel();engine.cancel()
+                    allowHold=false;primarySuspended=true;traceStatus="多触点暂缓"
+                    val i=e.findPointerIndex(activePointer)
+                    if(i>=0){lastPoint=point(e,i);appendTrace(lastPoint)}
+                    invalidate()
+                }
+                return true
+            }
+            MotionEvent.ACTION_POINTER_UP -> {
+                if(activePointer!=-1){
+                    if(e.getPointerId(e.actionIndex)==activePointer){
+                        // The original finger is gone; another finger may not inherit its gesture.
+                        suspendGesture(keepTrace=true,reason="主触点离开")
+                        if(engine.isOpen)animateSettle()
+                    }else if(primarySuspended&&e.pointerCount==2){
+                        val i=e.findPointerIndex(activePointer)
+                        if(i>=0){
+                            val p=point(e,i);lastPoint=p;appendTrace(p)
+                            primarySuspended=false;traceStatus="跟踪中"
+                            if(engine.isOpen)engine.begin(p,e.eventTime,primaryFromArc,if(primaryFromArc)ringTrack() else null)
+                            invalidate()
+                        }
+                    }
+                }
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
+                if(activePointer==-1)return true
                 val index=e.findPointerIndex(activePointer)
-                if(index<0)return true
+                if(index<0){suspendGesture(keepTrace=true,reason="主触点缺失");if(engine.isOpen)animateSettle();return true}
+                if(primarySuspended){
+                    // Record the original finger for diagnosis, without moving
+                    // or launching while an ambiguous secondary contact exists.
+                    for(h in 0 until e.historySize)appendTrace(Point(e.getHistoricalX(index,h)/d.toDouble(),e.getHistoricalY(index,h)/d.toDouble()))
+                    lastPoint=point(e,index);appendTrace(lastPoint);invalidate();return true
+                }
                 // Historical high-rate positions preserve accumulated angle across samples.
                 for(h in 0 until e.historySize){
                     val p=Point(e.getHistoricalX(index,h)/d.toDouble(),e.getHistoricalY(index,h)/d.toDouble())
@@ -244,9 +307,13 @@ class WheelView(context: Context, config: WheelConfig, x:Float, y:Float,
                 // The terminal position participates in tap qualification, not
                 // in launch recognition: lifting alone is never confirmation.
                 val i=e.findPointerIndex(activePointer)
+                if(i>=0)appendTrace(point(e,i))
                 if(allowHold&&i>=0)gate.move(point(e,i))
-                val search=allowHold && i>=0 && gate.up(e.eventTime)
-                activePointer=-1;allowHold=false
+                val search=!primarySuspended&&allowHold&&i>=0&&gate.up(e.eventTime)
+                val ambiguous=primarySuspended
+                activePointer=-1;primarySuspended=false;allowHold=false
+                parent?.requestDisallowInterceptTouchEvent(false);traceStatus="已松手"
+                if(ambiguous){gate.cancel();engine.cancel();if(engine.isOpen)animateSettle();invalidate();return true}
                 if(search){engine.cancel();removeCallbacks(frame);openSearch();invalidate();return true}
                 if(engine.isOpen){engine.release(e.eventTime);animateSettle()}
                 invalidate();return true
@@ -258,7 +325,7 @@ class WheelView(context: Context, config: WheelConfig, x:Float, y:Float,
         val moved=isNear(p,lastPoint,.30).not()
         lastPoint=p
         if(allowHold){gate.move(p);if(!engine.isOpen&&!isNear(p,downPoint,12.0)){allowHold=false;handler.removeCallbacks(hold)}}
-        if(engine.config.trace){trace.add(p);if(trace.size>240)trace.removeAt(0)}
+        appendTrace(p)
         if(engine.isOpen){
             if(moved)interruptEntry()
             val old=engine.selected
@@ -392,8 +459,9 @@ class WheelView(context: Context, config: WheelConfig, x:Float, y:Float,
         }
         if(engine.config.trace){
             pen.color=Color.rgb(130,130,130);pen.style=Paint.Style.STROKE;pen.strokeWidth=1.4f
-            for(i in 1 until trace.size){val a=trace[i-1];val b=trace[i];c.drawLine(a.x.toFloat(),a.y.toFloat(),b.x.toFloat(),b.y.toFloat(),pen)}
+            c.drawPath(tracePath,pen)
             c.text("${engine.mode}  ${"%.2f".format(engine.position)}  ${"%.2f".format(engine.intentProgress)}",w/2,28f,13f,soft)
+            c.text(traceStatus,w/2,44f,11f,soft)
         }
         c.restore()
     }
