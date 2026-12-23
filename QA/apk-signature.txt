@@ -1,0 +1,17 @@
+Verifies
+Verified using v1 scheme (JAR signing): false
+Verified using v2 scheme (APK Signature Scheme v2): true
+Verified using v3 scheme (APK Signature Scheme v3): false
+Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+Verified using v4 scheme (APK Signature Scheme v4): false
+Verified for SourceStamp: false
+Number of signers: 1
+Signer #1 certificate DN: CN=WheelLab, O=Independent Debug Build
+Signer #1 certificate SHA-256 digest: d18c969bf67e3eca8bcf5d8ce1f2c1d0314df1b26d312befae2ad5af3f5d89f3
+Signer #1 certificate SHA-1 digest: c7e078e3a3197b39f72439d7389e0c7e46817185
+Signer #1 certificate MD5 digest: a1757a46c5d62a84b8c3de52d255e1d5
+Signer #1 key algorithm: RSA
+Signer #1 key size (bits): 2048
+Signer #1 public key SHA-256 digest: 8e5454f8f2a735505aeea0c31b96875fcb21e333b74a48127f4f826461c0106a
+Signer #1 public key SHA-1 digest: 423c4259b6bef9ff9e1391403431e137a26ae2a2
+Signer #1 public key MD5 digest: ceddf5e2f85d3a79bd96ac700bdf282c

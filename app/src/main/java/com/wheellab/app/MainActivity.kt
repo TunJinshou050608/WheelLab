@@ -1,0 +1,287 @@
+package com.wheellab.app
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.ComponentName
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.*
+import android.graphics.drawable.Drawable
+import android.icu.text.Transliterator
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.text.Editable
+import android.text.TextWatcher
+import android.view.*
+import android.widget.*
+import com.wheellab.gesture.*
+import java.util.concurrent.Executors
+import kotlin.math.*
+
+data class AppEntry(val id: String, val name: String, val keys: SearchKeys,
+                    val component: ComponentName, val icon: Bitmap?)
+data class WheelItem(val app: AppEntry, val source: Boolean = false, val pinned: Boolean = false)
+
+class MainActivity : Activity() {
+    private val pref by lazy { getSharedPreferences("wheel",MODE_PRIVATE) }
+    private val worker=Executors.newSingleThreadExecutor()
+    private lateinit var canvas: WheelView
+    private lateinit var status: TextView
+    private lateinit var debugButton: TextView
+    private var apps: List<AppEntry> = emptyList()
+    private var pinned: List<String> = emptyList()
+    private var source: String? = null
+    private var centerX=.50f
+    private var centerY=.82f
+    private var cfg=WheelConfig()
+    private var destroyed=false
+    private var loading=false
+    private val density get()=resources.displayMetrics.density
+    private fun dp(v:Float)=(v*density).roundToInt()
+    private val paper=Color.rgb(250,250,249)
+    private val ink=Color.rgb(29,29,29)
+
+
+    override fun onCreate(savedInstanceState:Bundle?){
+        super.onCreate(savedInstanceState)
+        loadPrefs()
+        val root=LinearLayout(this).apply {
+            orientation=LinearLayout.VERTICAL;setBackgroundColor(paper)
+        }
+        root.setOnApplyWindowInsetsListener { v,insets ->
+            @Suppress("DEPRECATION")
+            v.setPadding(insets.systemWindowInsetLeft,insets.systemWindowInsetTop,
+                insets.systemWindowInsetRight,insets.systemWindowInsetBottom)
+            insets
+        }
+        val header=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL
+            setPadding(dp(24f),dp(16f),dp(18f),dp(10f))}
+        val titles=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+        titles.addView(TextView(this).apply{text="WheelLab";textSize=23f;letterSpacing=-0.036f;setTextColor(ink);typeface=Typeface.create("sans-serif-medium",0);includeFontPadding=false})
+        status=TextView(this).apply{text="01 / 单手波轮";textSize=12f;setTextColor(Color.rgb(123,123,121));setPadding(0,dp(6f),0,0);includeFontPadding=false}
+        titles.addView(status)
+        header.addView(titles,LinearLayout.LayoutParams(0,-2,1f))
+        debugButton=TextView(this).apply {
+            text="调试";textSize=13f;setTextColor(ink);gravity=Gravity.CENTER
+            background=null
+            setPadding(dp(12f),dp(12f),dp(8f),dp(12f))
+            minHeight=dp(44f);isClickable=true;isFocusable=true
+            contentDescription="打开独立调试面板"
+            setOnClickListener {
+                if(canvas.isCalibrating()){
+                    canvas.stopCalibration();persist();text="调试";status.text="01 / 单手波轮"
+                }else settings()
+            }
+        }
+        header.addView(debugButton,LinearLayout.LayoutParams(-2,-2))
+        root.addView(header)
+        canvas=WheelView(this,cfg,centerX,centerY,
+            items={ordered()},
+            openSearch={search()},
+            onLaunch={launch(it)},
+            onStatus={status.text=it},
+            onCalibrate={x,y->centerX=x;centerY=y;persist(false)})
+        root.addView(canvas,LinearLayout.LayoutParams(-1,0,1f))
+        setContentView(root)
+        refreshApps()
+    }
+    override fun onResume(){super.onResume();if(::canvas.isInitialized){refreshApps();canvas.resumeSettling()}}
+    override fun onPause(){if(::canvas.isInitialized)canvas.suspendGesture();super.onPause()}
+    override fun onDestroy(){destroyed=true;worker.shutdownNow();super.onDestroy()}
+    @Deprecated("Back behavior from Activity; default returns to existing launcher/task.")
+    override fun onBackPressed(){
+        if(canvas.isCalibrating()){canvas.stopCalibration();persist();debugButton.text="调试"}
+        else if(canvas.isExpanded())canvas.closeWheel() else super.onBackPressed()
+    }
+
+    private fun loadPrefs(){
+        centerX=pref.getFloat("cx",.50f).coerceIn(.1f,.9f);centerY=pref.getFloat("cy",.82f).coerceIn(.30f,.97f)
+        pinned=pref.getString("pins","")!!.split("|").filter{it.isNotBlank()}.take(4)
+        source=pref.getString("source",null)
+        fun n(k:String,x:Double)=pref.getFloat(k,x.toFloat()).toDouble()
+        cfg=WheelConfig(n("radius",116.0),n("arc",132.0),n("dead",5.0),n("step",18.0),
+            n("gain",1.0),n("accel",.38),n("damping",5.8),n("snap",17.0),n("swipe",47.0),
+            pref.getBoolean("haptic",true),pref.getBoolean("reverse",false),pref.getBoolean("trace",false))
+    }
+    private fun persist(reconfigure:Boolean=true){
+        val b=pref.edit().putFloat("cx",centerX).putFloat("cy",centerY)
+            .putString("pins",pinned.joinToString("|")).putString("source",source)
+            .putBoolean("haptic",cfg.haptics).putBoolean("reverse",cfg.reverse).putBoolean("trace",cfg.trace)
+        val ns=mapOf("radius" to cfg.radius,"arc" to cfg.arcDegrees,"dead" to cfg.deadZone,"step" to cfg.step,
+            "gain" to cfg.rotationGain,"accel" to cfg.acceleration,"damping" to cfg.damping,
+            "snap" to cfg.snap,"swipe" to cfg.swipeDistance)
+        ns.forEach{(k,v)->b.putFloat(k,v.toFloat())};b.apply()
+        if(reconfigure)canvas.configure(cfg,centerX,centerY)
+    }
+    private fun iconBitmap(drawable:Drawable): Bitmap {
+        val bmp=Bitmap.createBitmap(96,96,Bitmap.Config.ARGB_8888)
+        drawable.setBounds(0,0,96,96);drawable.draw(Canvas(bmp));return bmp
+    }
+    @Suppress("DEPRECATION")
+    private fun refreshApps(){
+        if(loading || destroyed) return
+        loading=true
+        worker.execute {
+            val translit=runCatching{Transliterator.getInstance("Han-Latin; NFD; [:Nonspacing Mark:] Remove; NFC; Lower()")}.getOrNull()
+            val entries=runCatching {
+                packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),PackageManager.MATCH_ALL)
+                    .filter{it.activityInfo.packageName!=packageName && it.activityInfo.exported}
+                    .groupBy{it.activityInfo.packageName}
+                    .mapNotNull { (pkg, activities) ->
+                        // Prefer the package's own launcher choice, not multiple aliases.
+                        val preferred=runCatching{packageManager.getLaunchIntentForPackage(pkg)?.component}.getOrNull()
+                        val r=activities.firstOrNull{ComponentName(it.activityInfo.packageName,it.activityInfo.name)==preferred}
+                            ?:activities.sortedBy{it.activityInfo.name}.firstOrNull()?:return@mapNotNull null
+                        val c=ComponentName(r.activityInfo.packageName,r.activityInfo.name)
+                        val name=r.loadLabel(packageManager).toString()
+                        val latin=runCatching{translit?.transliterate(name)?:name}.getOrDefault(name).lowercase()
+                        AppEntry(pkg,name,searchKeys(name,latin),c,
+                            runCatching{iconBitmap(r.loadIcon(packageManager))}.getOrNull())
+                    }
+                    .distinctBy{it.id}.sortedWith(compareBy<AppEntry>{if(it.keys.pinyin.isBlank())it.name else it.keys.pinyin}.thenBy{it.name})
+            }.getOrDefault(emptyList())
+            runOnUiThread {
+                if(destroyed)return@runOnUiThread
+                apps=entries;loading=false
+                if(!canvas.isExpanded()&&!canvas.isCalibrating()) {status.text=if(apps.isEmpty())"无可启动应用" else "01 / ${apps.size} 个应用";canvas.invalidate()}
+            }
+        }
+    }
+    private fun ordered():List<WheelItem>{
+        val map=apps.associateBy{it.id}
+        return orderedSlots(apps.map{it.id},source,pinned).mapNotNull { slot ->
+            map[slot.id]?.let{WheelItem(it,source=slot.role==SlotRole.SOURCE,pinned=slot.role==SlotRole.PIN)}
+        }
+    }
+    private fun launch(item:WheelItem):Boolean{
+        return try{
+            val i=Intent(Intent.ACTION_MAIN).apply{addCategory(Intent.CATEGORY_LAUNCHER);component=item.app.component
+                flags=Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED}
+            // Actual explicit component; no query while the gesture is moving.
+            startActivity(i); true
+        }catch(e:Exception){
+            Toast.makeText(this,"应用不可启动，已刷新列表",Toast.LENGTH_SHORT).show();refreshApps();false
+        }
+    }
+    private fun search(){
+        canvas.suspendGesture()
+        val wrap=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(16f),dp(8f),dp(16f),0)}
+        val input=EditText(this).apply{hint="应用名称 / 拼音 / 首字母";isSingleLine=true}
+        val list=ListView(this).apply{divider=null;dividerHeight=0;isVerticalScrollBarEnabled=false}
+        wrap.addView(input);wrap.addView(list,LinearLayout.LayoutParams(-1,dp(350f)))
+        val adapter=object:BaseAdapter(){
+            var matches=apps
+            override fun getCount()=matches.size
+            override fun getItem(p:Int)=matches[p]
+            override fun getItemId(p:Int)=p.toLong()
+            override fun getView(p:Int,old:View?,parent:ViewGroup?):View{
+                val a=matches[p]
+                return LinearLayout(this@MainActivity).apply{
+                    gravity=Gravity.CENTER_VERTICAL;setPadding(dp(8f),dp(7f),dp(8f),dp(7f))
+                    addView(ImageView(this@MainActivity).apply{setImageBitmap(a.icon);colorFilter=android.graphics.ColorMatrixColorFilter(android.graphics.ColorMatrix().apply{setSaturation(0f);postConcat(android.graphics.ColorMatrix().apply{setScale(.84f,.84f,.84f,1f)})})},LinearLayout.LayoutParams(dp(36f),dp(36f)))
+                    addView(TextView(this@MainActivity).apply{text=a.name;textSize=16f;setTextColor(ink);setPadding(dp(14f),0,0,0)})
+                }
+            }
+            fun filter(q:String){matches=apps.filter{it.keys.matches(q)};notifyDataSetChanged()}
+        }
+        list.adapter=adapter
+        val d=AlertDialog.Builder(this).setTitle("搜索应用").setView(wrap).setNegativeButton("返回",null).create()
+        list.setOnItemClickListener{_,_,p,_->if(launch(WheelItem(adapter.getItem(p)))){canvas.closeWheel();d.dismiss()}}
+        input.addTextChangedListener(object:TextWatcher{
+            override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){}
+            override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){adapter.filter(s.toString())}
+            override fun afterTextChanged(s:Editable?){}
+        })
+        d.setOnShowListener{
+            input.requestFocus()
+            d.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
+            input.post { (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager)
+                .showSoftInput(input,android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT) }
+        }
+        d.setOnDismissListener{canvas.resumeSettling()}
+        d.show()
+    }
+    private fun chooseSource(){
+        val choices=listOf("不指定模拟来源")+apps.map{it.name}
+        val ix=apps.indexOfFirst{it.id==source}+1
+        AlertDialog.Builder(this).setTitle("模拟最新消息来源").setSingleChoiceItems(choices.toTypedArray(),ix){d,which->
+            source=if(which==0)null else apps[which-1].id;persist();d.dismiss()
+        }.setNegativeButton("取消",null).show()
+    }
+    private fun choosePins(){
+        val temp=pinned.toMutableList()
+        val names=apps.map{it.name}.toTypedArray()
+        val flags=BooleanArray(apps.size){apps[it].id in temp}
+        val dialog=AlertDialog.Builder(this).setTitle("固定应用 · 选择 2–4 项（点选顺序）")
+            .setMultiChoiceItems(names,flags){d,i,checked->
+                val id=apps[i].id
+                if(checked && temp.size>=4){(d as AlertDialog).listView.setItemChecked(i,false);Toast.makeText(this,"最多 4 项",Toast.LENGTH_SHORT).show()}
+                else if(checked)temp.add(id) else temp.remove(id)
+            }.setPositiveButton("保存",null).setNegativeButton("取消",null).create()
+        dialog.setOnShowListener{dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+            if(temp.size in 2..4 || apps.size<2){pinned=temp.toList();persist();dialog.dismiss()}
+            else Toast.makeText(this,"请选择 2–4 个应用",Toast.LENGTH_SHORT).show()
+        }}
+        dialog.show()
+    }
+    private fun settings(){
+        canvas.closeWheel()
+        var panel:AlertDialog?=null
+        val content=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(18f),dp(8f),dp(18f),dp(18f))}
+        val scroll=ScrollView(this).apply{addView(content)}
+        fun section(label:String){
+            content.addView(TextView(this).apply{text=label;textSize=12f;letterSpacing=.03f
+                setTextColor(Color.rgb(110,110,108));setPadding(0,dp(19f),0,dp(8f))})
+        }
+        fun action(label:String,cb:()->Unit){
+            content.addView(TextView(this).apply{text="$label  ›";textSize=15f;setTextColor(ink);gravity=Gravity.CENTER_VERTICAL
+                setPadding(0,dp(12f),0,dp(12f));background=null
+                isClickable=true;isFocusable=true;setOnClickListener{cb()}
+            },LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(7f)})
+        }
+        fun slider(label:String,min:Double,max:Double,value:Double,cb:(Double)->Unit){
+            val row=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;setPadding(0,dp(8f),0,0)}
+            val labelView=TextView(this).apply{text=label;textSize=14f;setTextColor(ink)}
+            val txt=TextView(this).apply{text="${"%.2f".format(value)}";textSize=13f;setTextColor(Color.rgb(105,105,104));gravity=Gravity.END}
+            row.addView(labelView,LinearLayout.LayoutParams(0,-2,1f));row.addView(txt)
+            content.addView(row)
+            content.addView(SeekBar(this).apply{this.max=1000;progress=((value-min)/(max-min)*1000).toInt().coerceIn(0,1000)
+                setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
+                    override fun onProgressChanged(s:SeekBar?,p:Int,user:Boolean){if(user){val v=min+(max-min)*p/1000.0;txt.text="${"%.2f".format(v)}";cb(v);persist()}}
+                    override fun onStartTrackingTouch(s:SeekBar?){};override fun onStopTrackingTouch(s:SeekBar?){}
+                })})
+        }
+        fun check(label:String,value:Boolean,cb:(Boolean)->Unit){content.addView(CheckBox(this).apply{text=label;isChecked=value;setOnCheckedChangeListener{_,v->cb(v);persist()}})}
+        section("应用顺序")
+        action("设置模拟消息来源"){chooseSource()};action("设置固定应用"){choosePins()}
+        section("圆心与弧形")
+        action("拖动校准圆心"){
+            panel?.dismiss();canvas.startCalibration();debugButton.text="完成";status.text="拖动圆心至指纹位置"
+        }
+        slider("圆心 X（屏宽比例）",.1,.9,centerX.toDouble()){centerX=it.toFloat()}
+        slider("圆心 Y（操作区比例）",.30,.97,centerY.toDouble()){centerY=it.toFloat()}
+        slider("波轮半径 dp",70.0,160.0,cfg.radius){cfg=cfg.copy(radius=it)}
+        slider("显示弧度 °",80.0,160.0,cfg.arcDegrees){cfg=cfg.copy(arcDegrees=it)}
+        section("手势与运动")
+        slider("死区 dp",2.0,16.0,cfg.deadZone){cfg=cfg.copy(deadZone=it)}
+        slider("微动步距 dp",10.0,40.0,cfg.step){cfg=cfg.copy(step=it)}
+        slider("旋转增益",.3,2.5,cfg.rotationGain){cfg=cfg.copy(rotationGain=it)}
+        slider("旋转加速度",0.0,1.2,cfg.acceleration){cfg=cfg.copy(acceleration=it)}
+        slider("惯性阻尼",2.0,14.0,cfg.damping){cfg=cfg.copy(damping=it)}
+        slider("吸附速度",6.0,30.0,cfg.snap){cfg=cfg.copy(snap=it)}
+        slider("确认位移 dp",30.0,100.0,cfg.swipeDistance){cfg=cfg.copy(swipeDistance=it)}
+        section("反馈与调试")
+        check("轻触觉反馈",cfg.haptics){cfg=cfg.copy(haptics=it)}
+        check("反转：下扫确认 / 上扫关闭",cfg.reverse){cfg=cfg.copy(reverse=it)}
+        check("显示轨迹与识别状态",cfg.trace){cfg=cfg.copy(trace=it)}
+        val dialog=AlertDialog.Builder(this).setTitle("调试").setView(scroll).setPositiveButton("完成",null)
+            .setNeutralButton("重置参数",null).create()
+        dialog.setOnShowListener{dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener{
+            cfg=WheelConfig();centerX=.50f;centerY=.82f;persist();dialog.dismiss();settings()
+        }}
+        panel=dialog
+        dialog.show()
+    }
+}

@@ -1,0 +1,147 @@
+{
+  "gradle_visual_run": {
+    "tests": 22,
+    "failures": 0,
+    "results": [
+      {
+        "suite": "com.wheellab.app.VisualQaTest",
+        "test": "actualAppCanvasScreens",
+        "status": "PASS",
+        "seconds": 35.07
+      },
+      {
+        "suite": "com.wheellab.gesture.WheelEngineTest",
+        "test": "circularMotionWrapsAndReversesWithoutLaunch",
+        "status": "PASS",
+        "seconds": 0.012
+      },
+      {
+        "suite": "com.wheellab.gesture.WheelEngineTest",
+        "test": "smallJitterDoesNotSwitch",
+        "status": "PASS",
+        "seconds": 0.001
+      },
+      {
+        "suite": "com.wheellab.gesture.WheelEngineTest",
+        "test": "defaultDownClosesWithoutLaunch",
+        "status": "PASS",
+        "seconds": 0.005
+      },
+      {
+        "suite": "com.wheellab.gesture.WheelEngineTest",
+        "test": "firstItemUpwardsLaunchesOnce",
+        "status": "PASS",
+        "seconds": 0.004
+      },
+      {
+        "suite": "com.wheellab.gesture.WheelEngineTest",
+        "test": "fullCircleVerticalTangentsDoNotConfirm",
+        "status": "PASS",
+        "seconds": 0.012
+      },
+      {
+        "suite": "com.wheellab.gesture.WheelEngineTest",
+        "test": "microLeftAdvancesAndReverseReturns",
+        "status": "PASS",
+        "seconds": 0.0
+      },
+      {
+        "suite": "com.wheellab.gesture.WheelEngineTest",
+        "test": "fasterRotationAdvancesFurther",
+        "status": "PASS",
+        "seconds": 0.004
+      },
+      {
+        "suite": "com.wheellab.gesture.WheelEngineTest",
+        "test": "emptyListAndEndBoundsSafe",
+        "status": "PASS",
+        "seconds": 0.001
+      },
+      {
+        "suite": "com.wheellab.gesture.WheelEngineTest",
+        "test": "deliberateUpFromSelectedRadialDepartureLocksSelection",
+        "status": "PASS",
+        "seconds": 0.0
+      },
+      {
+        "suite": "com.wheellab.gesture.WheelEngineTest",
+        "test": "reverseDirectionDownLaunchesUpCloses",
+        "status": "PASS",
+        "seconds": 0.0
+      },
+      {
+        "suite": "com.wheellab.gesture.WheelEngineTest",
+        "test": "deliberateUpFromOuterArc",
+        "status": "PASS",
+        "seconds": 0.0
+      },
+      {
+        "suite": "com.wheellab.gesture.WheelEngineTest",
+        "test": "tapDoubleTapHoldAndInterruption",
+        "status": "PASS",
+        "seconds": 0.006
+      },
+      {
+        "suite": "com.wheellab.gesture.WheelEngineTest",
+        "test": "arcRegrabSupportsInertiaAndSnap",
+        "status": "PASS",
+        "seconds": 0.009
+      },
+      {
+        "suite": "com.wheellab.gesture.WheelEngineTest",
+        "test": "microTransitionsToCircularWithoutJump",
+        "status": "PASS",
+        "seconds": 0.003
+      },
+      {
+        "suite": "com.wheellab.gesture.WheelEngineTest",
+        "test": "releaseAndCancelNeverLaunchAndKeepOpen",
+        "status": "PASS",
+        "seconds": 0.0
+      },
+      {
+        "suite": "com.wheellab.gesture.WheelEngineTest",
+        "test": "angleWrapBothDirectionsNoJump",
+        "status": "PASS",
+        "seconds": 0.008
+      },
+      {
+        "suite": "com.wheellab.gesture.WheelEngineTest",
+        "test": "multipleCircularTrajectoriesNoSpuriousLaunch",
+        "status": "PASS",
+        "seconds": 0.082
+      },
+      {
+        "suite": "com.wheellab.gesture.SearchKeysTest",
+        "test": "chinesePinyinAndInitials",
+        "status": "PASS",
+        "seconds": 0.012
+      },
+      {
+        "suite": "com.wheellab.gesture.SearchKeysTest",
+        "test": "mixedLatin",
+        "status": "PASS",
+        "seconds": 0.001
+      },
+      {
+        "suite": "com.wheellab.gesture.WheelOrderTest",
+        "test": "removedSourceAndPinsAreOmittedSafely",
+        "status": "PASS",
+        "seconds": 0.012
+      },
+      {
+        "suite": "com.wheellab.gesture.WheelOrderTest",
+        "test": "sourceDuplicatePreservesPinnedPositionAndDeduplicatesTail",
+        "status": "PASS",
+        "seconds": 0.002
+      }
+    ]
+  },
+  "gradle_normal_run": {
+    "tests": 21,
+    "failures": 0,
+    "result": "BUILD SUCCESSFUL"
+  },
+  "apk_sha256": "b380c6c3618edd5ffd7592aaa68693a751ab304826b7ed0b391c7f1cd60a35ab",
+  "cert_sha256": "d18c969bf67e3eca8bcf5d8ce1f2c1d0314df1b26d312befae2ad5af3f5d89f3"
+}
