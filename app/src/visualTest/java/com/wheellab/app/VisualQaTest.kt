@@ -161,6 +161,25 @@ class VisualQaTest {
         touch(view,MotionEvent.ACTION_UP,(track.slot(1.0).center.x*density).toFloat(),(track.slot(1.0).center.y*density).toFloat(),down)
         advance(800);assertTrue(view.isExpanded())
         snapshot(root,"08-direct-track-regrab",w,h)
+        // Native, batched MotionEvent samples: a deliberate vertical preview must
+        // preserve the currently visible app, then let a sideways redirection win.
+        val selectedBefore=engine.selected
+        down=SystemClock.uptimeMillis()
+        touch(view,MotionEvent.ACTION_DOWN,x,y,down)
+        advance(8)
+        val batch=MotionEvent.obtain(down,SystemClock.uptimeMillis(),MotionEvent.ACTION_MOVE,x,y-2*density,0)
+        for(i in 2..10){advance(8);batch.addBatch(SystemClock.uptimeMillis(),x+(if(i%2==0).7f else -.7f)*density,
+            y-i*2*density,1f,1f,0)}
+        assertTrue(batch.historySize>=8);assertTrue(view.dispatchTouchEvent(batch));batch.recycle()
+        assertTrue("vertical candidate must preview",engine.intentProgress>.20)
+        assertEquals(selectedBefore,engine.selected)
+        snapshot(root,"10-confirm-preview",w,h)
+        for(i in 1..15){advance(10);touch(view,MotionEvent.ACTION_MOVE,x-i*2*density,y-20*density,down)}
+        assertEquals(0.0,engine.intentProgress,0.0)
+        assertTrue("redirect cannot close or launch the wheel",view.isExpanded())
+        assertTrue(engine.selected>=selectedBefore)
+        touch(view,MotionEvent.ACTION_UP,x-30*density,y-20*density,down)
+        advance(800);snapshot(root,"11-redirected-motion",w,h)
         // Actual closing anim should not launch or leave stale visuals.
         view.closeWheel(true);advance(50);snapshot(root,"09-exit-in-progress",w,h)
         advance(300);assertFalse(view.isExpanded())

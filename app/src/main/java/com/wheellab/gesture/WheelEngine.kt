@@ -106,7 +106,7 @@ class WheelEngine(var config: WheelConfig = WheelConfig()) {
         // a vertical component, and briefly retain the current detent until
         // the next few physical dp establish the new direction, not a timer.
         if(!arcDrag && activated && turnStart==null && elapsed<85L &&
-            (mode==GestureMode.MICRO||mode==GestureMode.ROTATION) &&
+            mode==GestureMode.MICRO &&
             rawSpeed>=100.0 && speed<rawSpeed*.50 && abs(dy)>abs(dx)*.15){
             turnStart=old
         }
