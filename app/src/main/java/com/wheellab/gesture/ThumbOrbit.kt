@@ -20,6 +20,27 @@ internal class ThumbOrbit {
     private var center:Point?=null
     private var linearMode=false
     private var linearY=0.0
+    // Only a *completed* observed loop can establish a trusted envelope for
+    // early confirmation. Before that, the unseen side might be yet to come.
+    private var cycleStart=Point(0.0,0.0)
+    private var cycleStartDistance=0.0
+    private var cycleMinX=0.0
+    private var cycleMaxX=0.0
+    private var cycleMinY=0.0
+    private var cycleMaxY=0.0
+    private var knownLoop=false
+    private var knownLow=0.0
+    private var knownHigh=0.0
+    private fun observeCycle(p:Point){
+        cycleMinX=min(cycleMinX,p.x);cycleMaxX=max(cycleMaxX,p.x)
+        cycleMinY=min(cycleMinY,p.y);cycleMaxY=max(cycleMaxY,p.y)
+        val sx=cycleMaxX-cycleMinX;val sy=cycleMaxY-cycleMinY
+        if(min(sx,sy)>=22.0&&pathDistance-cycleStartDistance>=max(100.0,1.35*(sx+sy))&&dist(p,cycleStart)<=8.0){
+            knownLoop=true;knownLow=cycleMinY;knownHigh=cycleMaxY
+            cycleStart=p;cycleStartDistance=pathDistance
+            cycleMinX=p.x;cycleMaxX=p.x;cycleMinY=p.y;cycleMaxY=p.y
+        }
+    }
     private var radius=0.0
     private var winding=0.0
     private var reverseTravel=0.0
@@ -62,11 +83,12 @@ internal class ThumbOrbit {
 
     fun reset(p:Point){
         points.clear();points.add(p);remainder=0.0;minY=p.y;maxY=p.y;pathDistance=0.0;selections.clear()
+        cycleStart=p;cycleStartDistance=0.0;cycleMinX=p.x;cycleMaxX=p.x;cycleMinY=p.y;cycleMaxY=p.y;knownLoop=false
         center=null;linearMode=false;linearY=p.y;radius=0.0;winding=0.0;reverseTravel=0.0;oppositeBends=0;paused=false;departure=null;straightTrial=null
     }
     fun pause(p:Point){
         points.clear();points.add(p);remainder=0.0
-        departure=null;paused=center!=null;straightTrial=null;selections.clear()
+        departure=null;paused=center!=null;linearMode=false;straightTrial=null;selections.clear()
     }
     private fun dist(a:Point,b:Point)=hypot(a.x-b.x,a.y-b.y)
     private fun heading(a:Point,b:Point)=atan2(b.y-a.y,b.x-a.x)
@@ -157,6 +179,7 @@ internal class ThumbOrbit {
             selections.addLast(SelectionSample(pathDistance,old,selected))
         while(selections.size>1&&(selections.first().distance<pathDistance-85.0||selections.size>64))selections.removeFirst()
         val added=sample(old,p)
+        if(center!=null&&departure==null&&!paused&&!linearMode)observeCycle(p)
         // A long, genuinely horizontal corridor is a different gesture, not
         // the tangent of the previous orbit. Measure the entire segment so
         // a shallow arc or a brief reversal cannot steal rotary ownership.
@@ -180,8 +203,18 @@ internal class ThumbOrbit {
                 linearY=old.y
             }
         }
-        val pushHorizontal=linearMode&&center!=null&&abs(p.y-linearY)<=10.0&&abs(dy)<=max(2.0,abs(dx)*.8)
+        // Stay with a proven side-to-side stroke through a thumb reversal
+        // (where dx may be almost zero) and through shallow hand drift.
+        // A sustained vertical chord, not a single noisy frame, ends this mode.
+        val verticalChord=if(points.size>=4){
+            val q=points[points.size-4]
+            val x=abs(p.x-q.x);val y=abs(p.y-q.y)
+            y>=12.0&&y>=x*1.55
+        }else false
+        val pushHorizontal=linearMode&&center!=null&&!verticalChord&&
+            (abs(p.y-linearY)<=15.0||abs(dx)>abs(dy)*1.9)
         if(!pushHorizontal)linearMode=false
+        else if(abs(dx)>abs(dy)*1.9)linearY+=(p.y-linearY)*.20
         // Continue fitting the orbit even while transporting horizontally:
         // the latent winding and envelope still protect the next curved turn.
         if(pushHorizontal){departure=null;straightTrial=null;paused=false}
@@ -271,7 +304,14 @@ internal class ThumbOrbit {
                 val offOrbit=abs(rd-radius)>=max(13.0,radius*.30) || rd<=max(7.0,radius*.45)
                 val outside=if(d.direction<0)p.y<d.low-12.0 else p.y>d.high+12.0
                 val radialStraight=span>=y*.65&&abs(rd-d.startingRadius)>=y*.55&&deviation<max(2.5,y*.065)
-                if(straight&&(d.paused||span>=departureSize&&offOrbit&&(outside||radialStraight)))
+                // A straight stroke beyond the actual completed-loop envelope has
+                // stronger evidence than an extrapolated local circle fit.
+                // Keep the conservative gate for incomplete or unseen loops.
+                val beyondKnown=knownLoop&&if(d.direction<0)p.y<knownLow-20.0 else p.y>knownHigh+20.0
+                val knownExit=!d.paused&&beyondKnown&&offOrbit&&span>=departureSize&&bend==null&&
+                    y>=config.swipeDistance&&x<=y*.27+2.0&&d.lateral<=y*.36+3.0&&
+                    deviation<=max(2.7,y*.06)&&d.backward<=y*.12+2.0
+                if(knownExit||straight&&(d.paused||span>=departureSize&&offOrbit&&(outside||radialStraight)))
                     return Motion(true,0.0,1.0,d.direction,d.selected,true)
                 // A clear radial departure previews and freezes the selected
                 // item. An ordinary arc tangent keeps moving instead.

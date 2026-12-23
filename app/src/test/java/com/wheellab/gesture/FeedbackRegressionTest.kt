@@ -49,6 +49,29 @@ class FeedbackRegressionTest {
             assertTrue((e.position-before)*direction< -3.0)
         }
     }
+    @Test fun horizontalThenResumeCurvingWithoutAccidentalConfirmation(){
+        for(m in listOf(-1.0,1.0)){
+            val e=positioned()
+            val start=p(m*32,0.0)
+            e.begin(start,2000)
+            var time=2000L
+            repeat(160){i->
+                time+=8;val a=-(i+1)*2*PI/160
+                assertEquals(Outcome.None,e.move(p(m*(4+28*cos(a)),32*sin(a)),time))
+            }
+            var endpoint=start
+            repeat(25){i->
+                time+=8;endpoint=Point(start.x-(i+1)*3.0,start.y)
+                assertEquals(Outcome.None,e.move(endpoint,time))
+            }
+            val prior=e.position
+            repeat(160){i->
+                time+=8;val a=-(i+1)*2*PI/160
+                assertEquals(Outcome.None,e.move(Point(endpoint.x+m*28*(cos(a)-1),endpoint.y+32*sin(a)),time))
+            }
+            assertTrue("resumed curve must scroll: $m",abs(e.position-prior)>2.0)
+        }
+    }
     @Test fun bothThumbAndRailFlickCoastButPausedOrHeldRemainPrecise(){
         for(zone in 0..2)for(dt in listOf(8L,16L)) {
             val e=positioned()
