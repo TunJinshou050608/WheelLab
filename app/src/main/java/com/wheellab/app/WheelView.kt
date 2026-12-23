@@ -300,9 +300,13 @@ class WheelView(context: Context, config: WheelConfig, x:Float, y:Float,
             pen.pathEffect=DashPathEffect(floatArrayOf(4f,5f),0f)
             c.drawLine(16f,y,w-16f,y,pen);c.drawLine(x,16f,x,h-16f,pen)
             pen.pathEffect=null
-            c.circle(x,y,FingerprintAnchor.HIT_RADIUS_DP.toFloat(),ink,1.4f);c.circle(x,y,3f,ink)
-            c.text("拖动校准圆心",x.coerceIn(74f,w-74f),(y-42f).coerceAtLeast(24f),13f,ink,true)
-            c.text("${"%.0f".format(cxFrac*100)}% · ${"%.0f".format(cyFrac*100)}%",x.coerceIn(62f,w-62f),min(y+48f,h-12f),11f,soft)
+            val hitRadius=FingerprintAnchor.HIT_RADIUS_DP.toFloat()
+            c.circle(x,y,hitRadius,ink,1.4f);c.circle(x,y,3f,ink)
+            val labelBelow=y-hitRadius<44f
+            val titleY=if(labelBelow) min(y+hitRadius+22f,h-28f) else y-hitRadius-12f
+            val metaY=if(labelBelow) min(y+hitRadius+40f,h-12f) else if(y+hitRadius+20f<h-8f) y+hitRadius+20f else titleY-18f
+            c.text("拖动校准圆心",x.coerceIn(74f,w-74f),titleY,13f,ink,true)
+            c.text("${"%.0f".format(cxFrac*100)}% · ${"%.0f".format(cyFrac*100)}%",x.coerceIn(62f,w-62f),metaY,11f,soft)
             c.restore();return
         }
         val closingFrame=RingMotion.exiting(now-closeStarted,motionEnabled(),closingInitialOffset,closingInitialVelocity)
