@@ -27,7 +27,6 @@ class WheelView(context: Context, config: WheelConfig, x:Float, y:Float,
     private var activePointer=-1
     private var downPoint=Point(0.0,0.0)
     private var lastPoint=downPoint
-    private var openOnDown=false
     private var allowHold=false
     private var trace=mutableListOf<Point>()
     private var frameTime=0L
@@ -202,22 +201,32 @@ class WheelView(context: Context, config: WheelConfig, x:Float, y:Float,
         if(calibrating)return calibrationTouch(e)
         when(e.actionMasked){
             MotionEvent.ACTION_DOWN -> {
-                removeCallbacks(frame)
-                val p=point(e);activePointer=e.getPointerId(0);downPoint=p;lastPoint=p;trace.clear();trace.add(p)
-                openOnDown=engine.isOpen;allowHold=isNear(p,center(),29.0)
-                if(allowHold) {gate.down(p,e.eventTime);if(!openOnDown)handler.postDelayed(hold,260)}
-                else gate.cancel()
+                val p=point(e)
+                val openOnDown=engine.isOpen
+                allowHold=isNear(p,center(),29.0)
+                val track=if(openOnDown)ringTrack() else null
+                // Only a contact on an interactive region owns this gesture.
+                // An incidental touch on the background must not freeze an
+                // ongoing snap/fling, nor cancel it on a later pointer event.
+                if(!allowHold && (track==null || !track.contains(p))){
+                    activePointer=-1;gate.cancel();return true
+                }
+                activePointer=e.getPointerId(0);downPoint=p;lastPoint=p;trace.clear();trace.add(p)
+                if(allowHold) {
+                    gate.down(p,e.eventTime)
+                    if(!openOnDown)handler.postAtTime(hold,
+                        max(android.os.SystemClock.uptimeMillis(),e.eventTime+260L))
+                }else gate.cancel()
                 if(openOnDown){
-                    val track=ringTrack()
-                    if(allowHold||track.contains(p)){
-                        interruptEntry()
-                        engine.begin(p,e.eventTime,fromArc=!allowHold,track=track)
-                    }
+                    removeCallbacks(frame)
+                    interruptEntry()
+                    engine.begin(p,e.eventTime,fromArc=!allowHold,track=track)
                 }
                 invalidate();return true
             }
             MotionEvent.ACTION_POINTER_DOWN,MotionEvent.ACTION_POINTER_UP,MotionEvent.ACTION_CANCEL -> {
-                suspendGesture();if(engine.isOpen)animateSettle();return true
+                if(activePointer!=-1){suspendGesture();if(engine.isOpen)animateSettle()}
+                return true
             }
             MotionEvent.ACTION_MOVE -> {
                 val index=e.findPointerIndex(activePointer)
@@ -232,7 +241,11 @@ class WheelView(context: Context, config: WheelConfig, x:Float, y:Float,
             MotionEvent.ACTION_UP -> {
                 if(activePointer==-1)return true
                 handler.removeCallbacks(hold)
-                val search=allowHold && gate.up(e.eventTime)
+                // The terminal position participates in tap qualification, not
+                // in launch recognition: lifting alone is never confirmation.
+                val i=e.findPointerIndex(activePointer)
+                if(allowHold&&i>=0)gate.move(point(e,i))
+                val search=allowHold && i>=0 && gate.up(e.eventTime)
                 activePointer=-1;allowHold=false
                 if(search){engine.cancel();removeCallbacks(frame);openSearch();invalidate();return true}
                 if(engine.isOpen){engine.release(e.eventTime);animateSettle()}

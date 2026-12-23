@@ -150,9 +150,12 @@ class WheelEngineTest {
     @Test fun tapDoubleTapHoldAndInterruption(){
         val g=PressGate()
         g.down(origin,1000);assertFalse(g.hold(1100));assertFalse(g.up(1110))
-        g.down(origin,1220);assertFalse(g.hold(1500));assertTrue(g.up(1260))
+        g.down(origin,1220);assertFalse(g.hold(1230));assertTrue(g.up(1260))
         g.down(origin,2000);assertTrue(g.hold(2260));assertFalse(g.up(2310))
         g.down(origin,3000);g.move(pt(40.0,0.0));assertFalse(g.hold(3300));assertFalse(g.up(3350))
         g.down(origin,4000);g.cancel();assertFalse(g.hold(4300));assertFalse(g.up(4350))
+        // A prior quick tap must not prevent a new deliberate long press.
+        g.down(origin,5000);assertFalse(g.up(5040))
+        g.down(origin,5100);assertTrue(g.hold(5360));assertFalse(g.up(5400))
     }
 }

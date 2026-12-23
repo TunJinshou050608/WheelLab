@@ -42,6 +42,7 @@ class WheelEngine(var config: WheelConfig = WheelConfig()) {
     private var last = origin
     private var touchStart = origin
     private var lastTime = 0L
+    private var lastMotionTime = 0L
     private var down = false
     private var arcDrag = false
     private var activated=false
@@ -72,7 +73,7 @@ class WheelEngine(var config: WheelConfig = WheelConfig()) {
     fun begin(p: Point, timeMs: Long, fromArc: Boolean = false, track: RingTrack? = null) {
         if (!isOpen || locked) return
         // Interrupt any free motion at the currently visible position: no rewind.
-        last=p;touchStart=p;lastTime=timeMs;down=true;arcDrag=fromArc
+        last=p;touchStart=p;lastTime=timeMs;lastMotionTime=timeMs;down=true;arcDrag=fromArc
         directTrack=if(fromArc)track else null
         velocity=0.0;resetRecognition()
         activated=fromArc || radius(p)>=max(18.0,config.deadZone*3.0)
@@ -92,16 +93,21 @@ class WheelEngine(var config: WheelConfig = WheelConfig()) {
     fun move(p: Point, timeMs: Long): Outcome {
         if (!isOpen || !down || locked || timeMs<lastTime) return Outcome.None
         val old=last
-        val elapsed=(timeMs-lastTime).coerceIn(1L,250L)
-        val dt=elapsed/1000.0
-        last=p;lastTime=timeMs
+        lastTime=timeMs
         val dx=p.x-old.x;val dy=p.y-old.y
-        if(hypot(dx,dy)<1e-7){
-            velocity*=exp(-dt/.045)
-            return Outcome.None
-        }
+        // Some drivers report pressure or duplicate positional samples while the
+        // finger is still. Event time and last actual movement are distinct:
+        // duplicate samples must neither refresh a paused hypothesis nor fling.
+        if(hypot(dx,dy)<1e-7)return Outcome.None
+        val elapsed=(timeMs-lastMotionTime).coerceIn(1L,250L)
+        val dt=elapsed/1000.0
+        last=p;lastMotionTime=timeMs
         val r0=radius(old);val r1=radius(p)
         val speed=hypot(dx,dy)/dt
+        if(elapsed>=85L){
+            vertical.reset();angular.reset();velocity=0.0;turnStart=null;rawSpeed=0.0
+            mode=if(arcDrag)GestureMode.ARC_DRAG else GestureMode.READY
+        }
         // A thumb slows as it changes its mind. Detect a material slowdown with
         // a vertical component, and briefly retain the current detent until
         // the next few physical dp establish the new direction, not a timer.
@@ -111,9 +117,6 @@ class WheelEngine(var config: WheelConfig = WheelConfig()) {
             turnStart=old
         }
         rawSpeed=speed
-        // Android may send no MOVE events while the finger pauses. On restart
-        // do not inherit a half-finished hypothesis or fling from that pause.
-        if(elapsed>=85L){vertical.reset();angular.reset();velocity=0.0;turnStart=null;mode=if(arcDrag)GestureMode.ARC_DRAG else GestureMode.READY}
         // Vertical and rotary evidence run in parallel on the raw path, before
         // transport is applied, so a change of mind never waits for a mode switch.
         val decision=vertical.update(old,p,r0,r1,selected,config,mode==GestureMode.ROTATION)
@@ -191,7 +194,7 @@ class WheelEngine(var config: WheelConfig = WheelConfig()) {
         down=false
         val hadVertical=intentProgress>0 || mode==GestureMode.VERTICAL
         resetRecognition()
-        val v=if(timeMs-lastTime>=110 || hadVertical)0.0 else velocity
+        val v=if(timeMs-lastMotionTime>=110 || hadVertical)0.0 else velocity
         val directFling=arcDrag && !hadVertical && abs(v)>1.2
         // A direct grab preserves projected momentum. A geared thumb gesture
         // settles the already selected detent instead of unexpectedly flying on.
@@ -240,7 +243,7 @@ class PressGate(private val doubleMs: Long=300L, private val holdMs: Long=260L, 
     }
     fun move(p:Point){if(hypot(p.x-pos.x,p.y-pos.y)>slop){candidate=false;lastTap=Long.MIN_VALUE}}
     fun hold(now:Long):Boolean{
-        if(candidate && !second && !held && now-currentDown>=holdMs){held=true;lastTap=Long.MIN_VALUE;return true}
+        if(candidate && !held && now-currentDown>=holdMs){held=true;lastTap=Long.MIN_VALUE;return true}
         return false
     }
     fun up(now:Long):Boolean{
