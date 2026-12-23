@@ -17,6 +17,17 @@ class RingTrackTest {
         assertTrue(track.radius>track.viewportWidth*.75)
         assertTrue(track.slot(2.0).center.y-track.apex.y<45)
     }
+    @Test fun raisedApexCreatesMoreSpaceWithoutMovingFingerprint(){
+        val old=RingTrack.layout(411.0,846.0,finger,WheelConfig(ringLiftDp=116.0))
+        assertTrue(old.apex.y-track.apex.y>=30.0)
+        assertTrue(track.origin.y>track.viewportHeight)
+        assertFalse(track.contains(finger))
+    }
+    @Test fun migrateOnlyOldDefaultAndPreserveManualValues(){
+        assertEquals(148.0,RingTrack.migratedLift(116.0,0),0.0)
+        assertEquals(139.0,RingTrack.migratedLift(139.0,0),0.0)
+        assertEquals(116.0,RingTrack.migratedLift(116.0,1),0.0)
+    }
     @Test fun constantSlotGeometryAndMirrorSymmetry(){
         for(i in 1..3){
             val a=track.slot(i.toDouble());val b=track.slot(-i.toDouble())
@@ -34,7 +45,7 @@ class RingTrackTest {
             val f=Point(w/2,h*.74)
             val t=RingTrack.layout(w,h,f,WheelConfig())
             assertTrue("viewport $w x $h",t.origin.y>h && t.apex.y>t.iconSize/2 && t.apex.y<f.y)
-            assertTrue(t.iconSize>=48 && t.fadeWidth in 20.0..36.0)
+            assertTrue(t.iconSize>=48 && t.fadeWidth in 40.0..54.0)
             assertTrue(t.layerBottom>t.layerTop)
             assertTrue(t.contains(t.apex))
             assertFalse(t.contains(f))

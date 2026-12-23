@@ -80,9 +80,14 @@ class WheelView(context: Context, config: WheelConfig, x:Float, y:Float,
         val w=track.viewportWidth.toFloat();val fade=track.fadeWidth.toFloat().coerceAtMost(w*.49f)
         if(maskWidth!=w||maskFade!=fade){
             maskWidth=w;maskFade=fade
+            // Sample an eased, symmetric edge profile. Zero slope at both ends
+            // prevents a visible seam where the fade starts or meets the screen.
+            val span=fade/w
+            val stops=floatArrayOf(0f,span*.25f,span*.5f,span*.75f,span,
+                1f-span,1f-span*.75f,1f-span*.5f,1f-span*.25f,1f)
+            val alpha=intArrayOf(0,40,128,215,255,255,215,128,40,0)
             maskPaint.shader=LinearGradient(0f,0f,w,0f,
-                intArrayOf(Color.TRANSPARENT,Color.BLACK,Color.BLACK,Color.TRANSPARENT),
-                floatArrayOf(0f,fade/w,1f-fade/w,1f),Shader.TileMode.CLAMP)
+                IntArray(alpha.size){Color.argb(alpha[it],0,0,0)},stops,Shader.TileMode.CLAMP)
         }
         c.drawRect(0f,y1,w,y2,maskPaint)
     }
@@ -320,7 +325,11 @@ class WheelView(context: Context, config: WheelConfig, x:Float, y:Float,
                     // No perspective shrink: icons are equally sized objects mounted on one real ring.
                     val focus=(1-abs(offset)).coerceIn(0.0,1.0)
                     val weight=.88+.12*focus
-                    val opacity=(weight*motion.alpha*255).roundToInt().coerceIn(0,255)
+                    // First merge the entire item into the underlying material as it
+                    // approaches the rim, then apply the display-space mask to its pixels.
+                    val opacity=(weight*RingEdge.itemAlpha(track,slot.center.x)*motion.alpha*255)
+                        .roundToInt().coerceIn(0,255)
+                    if(opacity==0)continue
                     val save=c.save()
                     c.rotate(slot.tiltDegrees.toFloat(),px,py)
                     val bm=list[i].app.icon

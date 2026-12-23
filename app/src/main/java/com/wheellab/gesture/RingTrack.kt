@@ -35,6 +35,11 @@ data class RingTrack(
             abs(angle(p))<=maxAngle && abs(radiusAt(p)-radius)<=max(30.0,iconSize*.66)
 
     companion object {
+        const val DEFAULT_LIFT_DP=148.0
+        // Old versions persisted their default when unrelated settings were changed.
+        fun migratedLift(saved:Double,revision:Int):Double =
+            if(revision==0 && saved==116.0)DEFAULT_LIFT_DP else saved
+
         fun layout(width: Double,height: Double,finger: Point,config: WheelConfig,displayBottom:Double=height): RingTrack {
             require(width>0 && height>0)
             // Comfortable distance from the thumb, plus space for a single focal label.
@@ -47,7 +52,7 @@ data class RingTrack(
             val gap=config.ringGapDp
             val step=2*asin(((icon+gap)/(2*radius)).coerceIn(0.001,.45))
             return RingTrack(width,height,Point(width/2,apexY+radius),radius,icon,gap,step,
-                min(36.0,max(20.0,width*.075)))
+                (width*.12).coerceIn(40.0,54.0))
         }
     }
 }
@@ -68,4 +73,25 @@ object RingMotion {
         val t=if(enabled)(elapsed.toDouble()/EXIT_MS).coerceIn(0.0,1.0) else 1.0
         return Frame(EXIT_OFFSET*t*t,(1-t)*(1-t),t<1)
     }
+}
+
+/**
+ * Two independent attenuation stages. Item opacity follows its distance to the
+ * display rim, then a fixed spatial alpha mask removes the cutting line.
+ * Compositing onto the current surface mixes every pixel with THAT surface,
+ * including a future non-white or dynamic background, rather than a white overlay.
+ */
+object RingEdge {
+    fun smooth(t:Double):Double {
+        val x=t.coerceIn(0.0,1.0)
+        return x*x*(3.0-2.0*x)
+    }
+    fun itemAlpha(track:RingTrack,x:Double):Double {
+        val distance=min(x,track.viewportWidth-x)
+        val lead=track.iconSize*.10
+        val depth=(track.iconSize*1.55).coerceIn(72.0,104.0)
+        return smooth((distance+lead)/(depth+lead))
+    }
+    fun maskAlpha(track:RingTrack,x:Double):Double =
+        smooth(min(x,track.viewportWidth-x)/track.fadeWidth)
 }

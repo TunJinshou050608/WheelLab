@@ -16,7 +16,7 @@ data class WheelConfig(
     val reverse: Boolean = false,
     val trace: Boolean = false,
     val ringRadiusRatio: Double = .90,
-    val ringLiftDp: Double = 116.0,
+    val ringLiftDp: Double = RingTrack.DEFAULT_LIFT_DP,
     val ringIconDp: Double = 56.0,
     val ringGapDp: Double = 16.0
 )

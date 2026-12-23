@@ -136,12 +136,13 @@ class MainActivity : Activity() {
             snap=n("snap",17.0),swipeDistance=n("swipe",47.0),
             haptics=pref.getBoolean("haptic",true),reverse=pref.getBoolean("reverse",false),trace=pref.getBoolean("trace",false),
             ringRadiusRatio=n("ring_radius",.90).coerceIn(.75,1.30),
-            ringLiftDp=n("ring_lift",116.0).coerceIn(92.0,150.0),
+            ringLiftDp=RingTrack.migratedLift(n("ring_lift",RingTrack.DEFAULT_LIFT_DP),
+                pref.getInt("ring_lift_revision",0)).coerceIn(92.0,190.0),
             ringIconDp=n("ring_icon",56.0).coerceIn(48.0,64.0),
             ringGapDp=n("ring_gap",16.0).coerceIn(10.0,28.0))
     }
     private fun persist(reconfigure:Boolean=true){
-        val b=pref.edit().putBoolean("center_custom",centerCustomized)
+        val b=pref.edit().putBoolean("center_custom",centerCustomized).putInt("ring_lift_revision",1)
             .putString("pins",pinned.joinToString("|")).putString("source",source)
             .putBoolean("haptic",cfg.haptics).putBoolean("reverse",cfg.reverse).putBoolean("trace",cfg.trace)
         if(centerCustomized) b.putFloat("cx",centerX).putFloat("cy",centerY)
@@ -320,7 +321,7 @@ class MainActivity : Activity() {
         slider("圆心 X（操作区比例）",.1,.9,centerX.toDouble()){centerX=it.toFloat();centerCustomized=true}
         slider("圆心 Y（操作区比例）",.30,.97,centerY.toDouble()){centerY=it.toFloat();centerCustomized=true}
         slider("轨道半径 / 屏宽",.75,1.30,cfg.ringRadiusRatio){cfg=cfg.copy(ringRadiusRatio=it)}
-        slider("轨道顶点与触点间距 dp",92.0,150.0,cfg.ringLiftDp){cfg=cfg.copy(ringLiftDp=it)}
+        slider("轨道顶点与触点间距 dp",92.0,190.0,cfg.ringLiftDp){cfg=cfg.copy(ringLiftDp=it)}
         slider("图标大小 dp",48.0,64.0,cfg.ringIconDp){cfg=cfg.copy(ringIconDp=it)}
         slider("图标间距 dp",10.0,28.0,cfg.ringGapDp){cfg=cfg.copy(ringGapDp=it)}
         section("手势与运动")

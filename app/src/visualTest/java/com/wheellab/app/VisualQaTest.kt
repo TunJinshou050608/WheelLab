@@ -2,6 +2,7 @@ package com.wheellab.app
 
 import android.content.ComponentName
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -131,6 +132,22 @@ class VisualQaTest {
         assertTrue(view.isExpanded())
         snapshot(root,"03-expanded-scrolled",w,h)
         val track=field<RingTrack>(view,"trackCache")
+        val screenRoot=IntArray(2);root.getLocationOnScreen(screenRoot)
+        val screenView=IntArray(2);view.getLocationOnScreen(screenView)
+        val dp=view.resources.displayMetrics.density
+        val minY=((track.layerTop*dp).toInt()+screenView[1]-screenRoot[1]).coerceIn(0,h-1)
+        val maxY=((track.layerBottom*dp).toInt()+screenView[1]-screenRoot[1]).coerceIn(minY,h-1)
+        val frame=BitmapFactory.decodeFile(File(System.getProperty("wheel.visual.out") ?: "build/visual-qa","03-expanded-scrolled.png").absolutePath)
+        val paper=frame.getPixel(0,(minY-10).coerceAtLeast(0))
+        val edgeWidth=(dp*4).toInt().coerceAtLeast(1)
+        fun delta(c:Int)=maxOf(kotlin.math.abs(Color.red(c)-Color.red(paper)),
+            kotlin.math.abs(Color.green(c)-Color.green(paper)),kotlin.math.abs(Color.blue(c)-Color.blue(paper)))
+        var peak=0
+        for(y in minY..maxY step 2) for(x in 0 until edgeWidth){
+            peak=maxOf(peak,delta(frame.getPixel(x,y)),delta(frame.getPixel(w-1-x,y)))
+        }
+        assertTrue("outer 4dp must merge with the actual background; peak RGB delta=$peak",peak<=8)
+        frame.recycle()
         val engine=field<WheelEngine>(view,"engine")
         assertTrue("visual track center is below canvas",track.origin.y>view.height/view.resources.displayMetrics.density)
         val density=view.resources.displayMetrics.density
