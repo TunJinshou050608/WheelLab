@@ -57,21 +57,32 @@ data class RingTrack(
     }
 }
 
-/** Short, non-overshooting, interruptible visual transition; not input physics. */
+/** Angular position and velocity carry continuously across retargeting.
+ * Opacity is a separate eased effect; no springs/overshoot are applied to alpha.
+ */
 object RingMotion {
     const val ENTER_MS=220L
     const val EXIT_MS=140L
     const val ENTER_OFFSET=.65
     const val EXIT_OFFSET=.44
-    data class Frame(val offset: Double,val alpha: Double,val running:Boolean)
-    fun entering(elapsed:Long, enabled:Boolean=true):Frame {
-        val t=if(enabled)(elapsed.toDouble()/ENTER_MS).coerceIn(0.0,1.0) else 1.0
-        val settle=1-(1-t).pow(3)
-        return Frame(ENTER_OFFSET*(1-settle), 1-(1-t).pow(2),t<1)
+    data class Frame(val offset: Double,val alpha: Double,val running:Boolean,val velocity:Double=0.0)
+    fun entering(elapsed:Long,enabled:Boolean=true):Frame {
+        if(!enabled||elapsed>=ENTER_MS)return Frame(0.0,1.0,false)
+        val t=elapsed.coerceAtLeast(0L)/1000.0
+        val step=CriticalMotion.step(ENTER_OFFSET,0.0,0.0,32.0,t)
+        return Frame(step.position,RingEdge.smooth(elapsed.toDouble()/ENTER_MS),true,step.velocity)
     }
-    fun exiting(elapsed:Long,enabled:Boolean=true):Frame {
-        val t=if(enabled)(elapsed.toDouble()/EXIT_MS).coerceIn(0.0,1.0) else 1.0
-        return Frame(EXIT_OFFSET*t*t,(1-t)*(1-t),t<1)
+    fun redirected(elapsed:Long,offset:Double,velocity:Double):Frame {
+        if(elapsed>=140L)return Frame(0.0,1.0,false)
+        val step=CriticalMotion.step(offset,velocity,0.0,48.0,elapsed.coerceAtLeast(0L)/1000.0)
+        return Frame(step.position,1.0,true,step.velocity)
+    }
+    fun exiting(elapsed:Long,enabled:Boolean=true,offset:Double=0.0,velocity:Double=0.0):Frame {
+        val target=offset+EXIT_OFFSET
+        if(!enabled||elapsed>=EXIT_MS)return Frame(target,0.0,false)
+        val t=elapsed.coerceAtLeast(0L)/1000.0
+        val step=CriticalMotion.step(offset,velocity,target,38.0,t)
+        return Frame(step.position,1-RingEdge.smooth(elapsed.toDouble()/EXIT_MS),true,step.velocity)
     }
 }
 

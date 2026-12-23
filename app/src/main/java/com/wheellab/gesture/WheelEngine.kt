@@ -10,7 +10,7 @@ data class WheelConfig(
     val rotationGain: Double = 1.0,
     val acceleration: Double = 0.38,
     val damping: Double = 5.8,
-    val snap: Double = 17.0,
+    val snap: Double = 22.0,
     val swipeDistance: Double = 47.0,
     val haptics: Boolean = true,
     val reverse: Boolean = false,
@@ -36,144 +36,163 @@ class WheelEngine(var config: WheelConfig = WheelConfig()) {
     var count = 0; private set
     var position = 0.0; private set
     var selected = 0; private set
+    var intentProgress = 0.0; private set
+    var intentDirection = 0; private set
     private var origin = Point(0.0,0.0)
     private var last = origin
+    private var touchStart = origin
     private var lastTime = 0L
     private var down = false
     private var arcDrag = false
+    private var activated=false
     private var directTrack: RingTrack? = null
     private var locked = false
     private var velocity = 0.0
-    private var motionAccum = 0.0
-    private var vStart: Point? = null
-    private var vSelection = 0
-    private var vSign = 0.0
-    private var vPathX = 0.0
-    private var vPathY = 0.0
-    private var vRadiusMin = 0.0
-    private var vRadiusMax = 0.0
     private var stopTarget = 0.0
+    private val vertical=VerticalIntent()
+    private val angular=AngularIntent()
 
     fun open(center: Point, size: Int) {
         origin = center; count = size.coerceAtLeast(0)
         isOpen = count > 0
         position = 0.0; selected = 0; locked = false; down = false
-        velocity = 0.0; motionAccum = 0.0
+        velocity = 0.0
         mode = if (isOpen) GestureMode.READY else GestureMode.CLOSED
-        clearVertical()
+        resetRecognition()
     }
-    fun close() {isOpen=false; down=false; locked=false; velocity=0.0; mode=GestureMode.CLOSED; clearVertical()}
+    private fun resetRecognition(){
+        vertical.reset();angular.reset();intentProgress=0.0;intentDirection=0;activated=false
+    }
+    fun close() {
+        isOpen=false;down=false;locked=false;velocity=0.0;mode=GestureMode.CLOSED
+        directTrack=null;resetRecognition()
+    }
     fun begin(p: Point, timeMs: Long, fromArc: Boolean = false, track: RingTrack? = null) {
         if (!isOpen || locked) return
-        last=p; lastTime=timeMs; down=true; arcDrag=fromArc; directTrack=if(fromArc)track else null
-        velocity=0.0; motionAccum=0.0; clearVertical()
+        // Interrupt any free motion at the currently visible position: no rewind.
+        last=p;touchStart=p;lastTime=timeMs;down=true;arcDrag=fromArc
+        directTrack=if(fromArc)track else null
+        velocity=0.0;resetRecognition()
+        activated=fromArc
         mode=if(fromArc) GestureMode.ARC_DRAG else GestureMode.READY
     }
     private fun radius(p: Point) = directTrack?.radiusAt(p) ?: hypot(p.x-origin.x,p.y-origin.y)
     private fun theta(p: Point) = directTrack?.angle(p) ?: atan2(p.y-origin.y,p.x-origin.x)
-    private fun clearVertical() { vStart=null; vSign=0.0; vPathX=0.0; vPathY=0.0; vRadiusMin=0.0; vRadiusMax=0.0 }
+    private fun lastIndex()=(count-1).coerceAtLeast(0)
     private fun setPosition(value: Double) {
-        position=value.coerceIn(0.0, (count-1).coerceAtLeast(0).toDouble())
-        // hysteresis guarantees tiny motion near a boundary does not chatter.
-        while (selected < count-1 && position >= selected+0.58) selected++
+        position=value.coerceIn(0.0,lastIndex().toDouble())
+        // Hysteresis keeps the selected item steady through tiny boundary reversals.
+        while (selected < lastIndex() && position >= selected+0.58) selected++
         while (selected > 0 && position <= selected-0.58) selected--
     }
 
     fun move(p: Point, timeMs: Long): Outcome {
-        if (!isOpen || !down || locked) return Outcome.None
-        val dx=p.x-last.x; val dy=p.y-last.y
-        val distance=hypot(dx,dy)
-        if(distance<0.20) return Outcome.None
-        val dt=(timeMs-lastTime).coerceIn(4,100)/1000.0
+        if (!isOpen || !down || locked || timeMs<lastTime) return Outcome.None
         val old=last
-        val r0=radius(old); val r1=radius(p)
-        val ad=wrapAngle(theta(p)-theta(old))
-        last=p; lastTime=timeMs
-        motionAccum+=distance
-        // A straight vertical intention is tracked independently from rotation.
-        // A tangent on a circular orbit changes angle, but hardly changes radius.
-        val vertical=abs(dy)>abs(dx)*1.6 && abs(dy)>0.35
-        if (vertical) {
-            val sign=if(dy>0) 1.0 else -1.0
-            if(vStart==null || sign!=vSign) {
-                vStart=old; vSelection=selected; vSign=sign; vPathX=0.0; vPathY=0.0
-                vRadiusMin=r0; vRadiusMax=r0
-            }
-            vPathX+=abs(dx); vPathY+=abs(dy)
-            vRadiusMin=min(vRadiusMin,r1); vRadiusMax=max(vRadiusMax,r1)
-            val st=vStart!!
-            val y=abs(p.y-st.y); val x=abs(p.x-st.x)
-            val radial=vRadiusMax-vRadiusMin
-            val departure=max(9.0,min(19.0,config.swipeDistance*0.25))
-            if(y>=config.swipeDistance && x<y*0.42 && vPathX<y*0.5 &&
-                vPathY<y*1.22 && (radial>=departure || radius(st)<config.deadZone*3.0)) {
-                locked=true; down=false; velocity=0.0; selected=vSelection
-                position=selected.toDouble(); mode=GestureMode.LOCKED
-                val confirm=(dy<0)!=config.reverse
-                return if(confirm) Outcome.Launch(selected) else Outcome.Close
-            }
-        } else if(abs(dx)>0.45 || abs(dy)>0.65) clearVertical()
-
-        if(motionAccum<config.deadZone && directTrack==null) return Outcome.None
-        val rotationFloor=max(18.0,config.deadZone*3.0)
-        val tangent=abs(ad)*(r0+r1)/2
-        // Blend across the transition; no angle reset or accumulated delta jump.
-        // In an arc re-grab, horizontal displacement maps naturally to item motion.
-        val rotation= r0>rotationFloor && r1>rotationFloor &&
-            tangent>abs(r1-r0)*0.75 && abs(ad)>0.001
-        var change=if(directTrack!=null) {
-            // A physical grab of the visible belt follows its true angular displacement.
-            // Neither the tiny thumb-motion gearing nor acceleration applies here.
-            mode=GestureMode.ARC_DRAG
-            if(vertical && tangent<abs(r1-r0)*.75) 0.0 else -ad/directTrack!!.stepRadians
-        } else if(rotation) {
-            mode=GestureMode.ROTATION
-            val angularSpeed=abs(ad)/dt
-            val multiplier=1.0+config.acceleration*(angularSpeed/7.0).coerceIn(0.0,2.0)
-            -ad*config.radius/config.step*config.rotationGain*multiplier
-        } else {
-            mode=if(arcDrag) GestureMode.ARC_DRAG else GestureMode.MICRO
-            -dx/config.step
+        val elapsed=(timeMs-lastTime).coerceIn(1L,250L)
+        val dt=elapsed/1000.0
+        last=p;lastTime=timeMs
+        val dx=p.x-old.x;val dy=p.y-old.y
+        if(hypot(dx,dy)<1e-7){
+            velocity*=exp(-dt/.045)
+            return Outcome.None
         }
-        // A radial swipe should not scroll the list while being recognized.
-        if(vertical && !rotation && directTrack==null) { mode=GestureMode.VERTICAL; change=0.0 }
+        val r0=radius(old);val r1=radius(p)
+        // Vertical and rotary evidence run in parallel on the raw path, before
+        // transport is applied, so a change of mind never waits for a mode switch.
+        val decision=vertical.update(old,p,r0,r1,selected,config)
+        val wasVertical=intentProgress>0
+        intentProgress=decision.progress;intentDirection=decision.direction
+        if(decision.confirmedIndex!=null){
+            locked=true;down=false;velocity=0.0
+            selected=decision.confirmedIndex;position=selected.toDouble();mode=GestureMode.LOCKED
+            val confirm=(decision.direction<0)!=config.reverse
+            return if(confirm)Outcome.Launch(selected) else Outcome.Close
+        }
+        var effectiveOld=old
+        if(!activated){
+            val offsetX=p.x-touchStart.x;val offsetY=p.y-touchStart.y
+            val net=hypot(offsetX,offsetY)
+            if(net<=config.deadZone){
+                mode=if(decision.suppressScroll)GestureMode.VERTICAL else GestureMode.READY
+                return Outcome.None
+            }
+            activated=true
+            // Apply the excess beyond the slop once. Net displacement, not sample
+            // count or total jitter distance, determines when tracking begins.
+            effectiveOld=Point(touchStart.x+offsetX/net*config.deadZone,
+                touchStart.y+offsetY/net*config.deadZone)
+        }
+        if(decision.suppressScroll){
+            mode=GestureMode.VERTICAL
+            velocity*=exp(-dt/.035)
+            if(intentProgress>0)angular.reset()
+            return Outcome.None
+        }
+        if(wasVertical){angular.reset();velocity=0.0}
+        val ad=wrapAngle(theta(p)-theta(effectiveOld))
+        val deltaX=p.x-effectiveOld.x
+        val change=if(directTrack!=null){
+            mode=GestureMode.ARC_DRAG
+            if(abs(dy)>abs(dx)*1.4 && abs(ad)*(r0+r1)/2<abs(r1-r0)*.75)0.0
+            else -ad/directTrack!!.stepRadians
+        }else{
+            val weight=angular.blend(radius(effectiveOld),r1,ad,config.deadZone,dt)
+            mode=if(weight>=.5)GestureMode.ROTATION else if(arcDrag)GestureMode.ARC_DRAG else GestureMode.MICRO
+            val linear=-deltaX/config.step
+            val angularSpeed=abs(ad)/dt
+            val multiplier=1.0+config.acceleration*(angularSpeed/7.0).coerceIn(0.0,1.75)
+            val rotary=-ad*config.radius/config.step*config.rotationGain*multiplier
+            linear*(1-weight)+rotary*weight
+        }
         val prior=position
         setPosition(position+change)
         val actual=(position-prior)/dt
-        velocity=(velocity*0.62+actual*0.38).coerceIn(-40.0,40.0)
+        // Continuous-time velocity estimator: same physical stroke at 60, 120,
+        // or 240Hz has approximately the same hand-off momentum.
+        val alpha=1-exp(-dt/.045)
+        if(elapsed>=160)velocity=0.0
+        // A genuine reversal shouldn't inherit a stale fling velocity.
+        if(actual*velocity<0 && abs(actual)>3.0)velocity*=.25
+        velocity=(velocity+(actual-velocity)*alpha).coerceIn(-40.0,40.0)
+        if((position==0.0 && velocity<0)||(position==lastIndex().toDouble() && velocity>0))velocity=0.0
         return Outcome.None
     }
 
-    // A release does not launch. Only a later deliberate swipe can launch.
+    // Release retains the wheel: only deliberate vertical confirmation launches.
     fun release(timeMs: Long) {
-        if(!down || locked || !isOpen) return
+        if(!down || locked || !isOpen)return
         down=false
-        clearVertical()
-        if(arcDrag && abs(velocity)>1.2 && timeMs-lastTime<110) mode=GestureMode.INERTIA
-        else startSnap()
+        val hadVertical=intentProgress>0 || mode==GestureMode.VERTICAL
+        resetRecognition()
+        val v=if(timeMs-lastTime>=110 || hadVertical)0.0 else velocity
+        val directFling=arcDrag && !hadVertical && abs(v)>1.2
+        // A direct grab preserves projected momentum. A geared thumb gesture
+        // settles the already selected detent instead of unexpectedly flying on.
+        val projected=if(directFling)
+            (position+(v/config.damping.coerceAtLeast(2.0)).coerceIn(-4.0,4.0))
+                .roundToInt().coerceIn(0,lastIndex()).toDouble()
+            else selected.toDouble()
+        startSettling(projected,v,if(directFling && projected!=selected.toDouble())GestureMode.INERTIA else GestureMode.SNAP)
     }
     fun cancel() {
-        if(!isOpen || locked) return
-        down=false; velocity=0.0; clearVertical(); startSnap()
+        if(!isOpen || locked)return
+        down=false;resetRecognition();startSettling(selected.toDouble(),0.0,GestureMode.SNAP)
     }
-    private fun startSnap() { stopTarget=selected.toDouble(); mode=GestureMode.SNAP }
+    private fun startSettling(target:Double,initialVelocity:Double,newMode:GestureMode){
+        stopTarget=target.coerceIn(0.0,lastIndex().toDouble())
+        velocity=CriticalMotion.directedVelocity(position,initialVelocity,stopTarget,config.snap)
+        mode=newMode
+    }
     fun tick(seconds: Double): Boolean {
-        if(!isOpen || down || locked) return false
-        val dt=seconds.coerceIn(0.0,0.050)
-        if(mode==GestureMode.INERTIA){
-            val prev=position
-            setPosition(position+velocity*dt)
-            velocity*=exp(-config.damping*dt)
-            if(abs(velocity)<0.6 || abs(position-prev)<0.001) startSnap()
-            return true
+        if(!isOpen || down || locked || (mode!=GestureMode.INERTIA && mode!=GestureMode.SNAP))return false
+        val state=CriticalMotion.step(position,velocity,stopTarget,config.snap,seconds.coerceIn(0.0,.25))
+        setPosition(state.position);velocity=state.velocity
+        if(abs(stopTarget-position)<.010 && abs(velocity)<.12){
+            position=stopTarget;selected=stopTarget.toInt();velocity=0.0;mode=GestureMode.READY
+            return false
         }
-        if(mode==GestureMode.SNAP){
-            val delta=stopTarget-position
-            if(abs(delta)<0.015){position=stopTarget;mode=GestureMode.READY;return false}
-            position+=delta*(1-exp(-config.snap*dt))
-            return true
-        }
-        return false
+        return true
     }
     fun settleImmediately() {
         if(isOpen && !down && !locked){position=selected.toDouble();velocity=0.0;mode=GestureMode.READY}

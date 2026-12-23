@@ -35,7 +35,9 @@ class WheelView(context: Context, config: WheelConfig, x:Float, y:Float,
     private var closeStarted=0L
     private var enteringInterruptedAt=-1L
     private var enteringInterruptedOffset=0.0
+    private var enteringInterruptedVelocity=0.0
     private var closingInitialOffset=0.0
+    private var closingInitialVelocity=0.0
     private var closingInitialAlpha=1.0
     private var closingPosition=0.0
     private var closingSelected=0
@@ -94,14 +96,14 @@ class WheelView(context: Context, config: WheelConfig, x:Float, y:Float,
     private fun entryFrame(now:Long):RingMotion.Frame{
         val frame=RingMotion.entering(now-openStarted,motionEnabled())
         if(enteringInterruptedAt<0L||!motionEnabled())return frame
-        val t=((now-enteringInterruptedAt)/70.0).coerceIn(0.0,1.0)
-        return frame.copy(offset=enteringInterruptedOffset*(1-t)*(1-t),running=frame.running||t<1.0)
+        val redirect=RingMotion.redirected(now-enteringInterruptedAt,enteringInterruptedOffset,enteringInterruptedVelocity)
+        return frame.copy(offset=redirect.offset,velocity=redirect.velocity,running=frame.running||redirect.running)
     }
     private fun interruptEntry(){
         if(enteringInterruptedAt>=0L)return
         val now=android.os.SystemClock.uptimeMillis()
         val f=entryFrame(now)
-        if(f.running){enteringInterruptedAt=now;enteringInterruptedOffset=f.offset}
+        if(f.running){enteringInterruptedAt=now;enteringInterruptedOffset=f.offset;enteringInterruptedVelocity=f.velocity}
     }
     private var calibrating=false
     private var calibrationPointer=-1
@@ -127,7 +129,7 @@ class WheelView(context: Context, config: WheelConfig, x:Float, y:Float,
             if(!engine.isOpen){Toast.makeText(context,"没有可启动应用",Toast.LENGTH_SHORT).show();return@Runnable}
             engine.begin(lastPoint,android.os.SystemClock.uptimeMillis())
             openStarted=android.os.SystemClock.uptimeMillis()
-            enteringInterruptedAt=-1L;enteringInterruptedOffset=0.0
+            enteringInterruptedAt=-1L;enteringInterruptedOffset=0.0;enteringInterruptedVelocity=0.0
             if(engine.config.haptics){performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);lastHaptic=openStarted}
             onStatus("波轮 · ${snapshot.size} 项")
             invalidate()
@@ -169,7 +171,7 @@ class WheelView(context: Context, config: WheelConfig, x:Float, y:Float,
         if(animate && engine.isOpen && motionEnabled()){
             closeStarted=android.os.SystemClock.uptimeMillis()
             val current=entryFrame(closeStarted)
-            closingInitialOffset=current.offset;closingInitialAlpha=current.alpha
+            closingInitialOffset=current.offset;closingInitialVelocity=current.velocity;closingInitialAlpha=current.alpha
             closingPosition=engine.position;closingSelected=engine.selected;closingItems=snapshot
         }else{closingItems=emptyList();closeStarted=0L}
         handler.removeCallbacks(hold);removeCallbacks(frame);engine.close();gate.cancel()
@@ -252,7 +254,10 @@ class WheelView(context: Context, config: WheelConfig, x:Float, y:Float,
             when(result){
                 is Outcome.Launch -> {
                     val choice=snapshot.getOrNull(result.index)
-                    if(choice!=null&&onLaunch(choice)){closeWheel();return true}
+                    if(choice!=null&&onLaunch(choice)){
+                        if(engine.config.haptics && android.os.Build.VERSION.SDK_INT>=30)performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                        closeWheel();return true
+                    }
                     closeWheel();return true
                 }
                 Outcome.Close -> {closeWheel(true);return true}
@@ -287,7 +292,7 @@ class WheelView(context: Context, config: WheelConfig, x:Float, y:Float,
             c.text("${"%.0f".format(cxFrac*100)}% · ${"%.0f".format(cyFrac*100)}%",x.coerceIn(62f,w-62f),min(y+48f,h-12f),11f,soft)
             c.restore();return
         }
-        val closingFrame=RingMotion.exiting(now-closeStarted,motionEnabled())
+        val closingFrame=RingMotion.exiting(now-closeStarted,motionEnabled(),closingInitialOffset,closingInitialVelocity)
         val closing=!engine.isOpen&&closingItems.isNotEmpty()&&closingFrame.running
         if(!closing&&!engine.isOpen){
             if(closingItems.isNotEmpty()) closingItems=emptyList()
@@ -303,8 +308,7 @@ class WheelView(context: Context, config: WheelConfig, x:Float, y:Float,
             val position=if(closing)closingPosition else engine.position
             val selected=if(closing)closingSelected else engine.selected
             val track=ringTrack()
-            val motion=if(closing) closingFrame.copy(
-                offset=closingInitialOffset+closingFrame.offset,alpha=closingInitialAlpha*closingFrame.alpha)
+            val motion=if(closing) closingFrame.copy(alpha=closingInitialAlpha*closingFrame.alpha)
                 else entryFrame(now)
             val apex=track.apex
             val trackX=apex.x.toFloat();val trackY=apex.y.toFloat()
@@ -321,10 +325,12 @@ class WheelView(context: Context, config: WheelConfig, x:Float, y:Float,
                 for(i in lo..hi){
                     val offset=i-visualPosition
                     val slot=track.slot(offset)
-                    val px=slot.center.x.toFloat();val py=slot.center.y.toFloat()
+                    val px=slot.center.x.toFloat()
+                    val intent=if(closing)0.0 else engine.intentProgress
+                    val py=slot.center.y.toFloat()+if(i==selected)(engine.intentDirection*intent*6.0).toFloat() else 0f
                     // No perspective shrink: icons are equally sized objects mounted on one real ring.
                     val focus=(1-abs(offset)).coerceIn(0.0,1.0)
-                    val weight=.88+.12*focus
+                    val weight=(.88+.12*focus)*if(i==selected)1.0 else (1-.17*intent)
                     // First merge the entire item into the underlying material as it
                     // approaches the rim, then apply the display-space mask to its pixels.
                     val opacity=(weight*RingEdge.itemAlpha(track,slot.center.x)*motion.alpha*255)
@@ -369,7 +375,7 @@ class WheelView(context: Context, config: WheelConfig, x:Float, y:Float,
         if(engine.config.trace){
             pen.color=Color.rgb(130,130,130);pen.style=Paint.Style.STROKE;pen.strokeWidth=1.4f
             for(i in 1 until trace.size){val a=trace[i-1];val b=trace[i];c.drawLine(a.x.toFloat(),a.y.toFloat(),b.x.toFloat(),b.y.toFloat(),pen)}
-            c.text("${engine.mode}  ${"%.2f".format(engine.position)}",w/2,28f,13f,soft)
+            c.text("${engine.mode}  ${"%.2f".format(engine.position)}  ${"%.2f".format(engine.intentProgress)}",w/2,28f,13f,soft)
         }
         c.restore()
     }

@@ -1,0 +1,120 @@
+package com.wheellab.gesture
+
+import kotlin.math.*
+
+/**
+ * Parallel recognizer for deliberate vertical actions. A stroke is evaluated by
+ * net displacement, path direction/coherence, radial departure, and sustained
+ * redirection; individual samples cannot alone decide to launch an app.
+ */
+internal class VerticalIntent {
+    data class Decision(
+        val suppressScroll:Boolean=false,
+        val progress:Double=0.0,
+        val direction:Int=0,
+        val confirmedIndex:Int?=null
+    )
+    private data class Candidate(
+        val start:Point, val direction:Int, val nearInput:Boolean,
+        var selection:Int, var minRadius:Double,var maxRadius:Double,
+        var forward:Double=0.0,var backward:Double=0.0,var horizontal:Double=0.0,
+        var lateralRun:Double=0.0,var armed:Boolean=false
+    )
+    private var candidate:Candidate?=null
+    fun reset(){candidate=null}
+
+    fun update(old:Point,p:Point,r0:Double,r1:Double,selected:Int,config:WheelConfig):Decision{
+        val dx=p.x-old.x;val dy=p.y-old.y
+        val xStep=abs(dx);val yStep=abs(dy)
+        fun start():Candidate? =
+            if(yStep>.10 && yStep>=xStep*1.12)
+                Candidate(old,if(dy>0)1 else -1,r0<max(18.0,config.deadZone*3.0),
+                    selected,r0,r0)
+            else null
+        var c=candidate?:start()
+        if(c==null)return Decision()
+        fun accumulate(a:Candidate){
+            val flow=dy*a.direction
+            a.forward+=max(0.0,flow);a.backward+=max(0.0,-flow)
+            a.horizontal+=xStep
+            a.minRadius=min(a.minRadius,r1);a.maxRadius=max(a.maxRadius,r1)
+            a.lateralRun=if(xStep>yStep*1.3) a.lateralRun+xStep else max(0.0,a.lateralRun-yStep*2.0)
+        }
+        accumulate(c)
+        fun netY(a:Candidate)=(p.y-a.start.y)*a.direction
+        fun netX(a:Candidate)=abs(p.x-a.start.x)
+        var y=netY(c)
+        // A few noisy points do not kill a stroke. A deliberate sideways turn or
+        // vertical reversal does, immediately returning control to the wheel.
+        val reject=y < -3.0 ||
+            c.backward>max(6.0,c.forward*.38) ||
+            c.lateralRun>max(6.0,config.deadZone*1.25) ||
+            netX(c)>max(12.0,y*.70+5.0) ||
+            c.horizontal>max(13.0,c.forward*.88+8.0)
+        if(reject){
+            c=start()
+            if(c==null){candidate=null;return Decision()}
+            accumulate(c);y=netY(c)
+        }
+        candidate=c
+        val x=netX(c)
+        val radial=c.maxRadius-c.minRadius
+        val coherent=y>=6.5 && x<=max(9.0,y*.54+3.0) &&
+            c.horizontal<=y*.72+8.0 && c.backward<=y*.25+4.0
+        val radialReady=c.nearInput || radial>=max(3.5,y*.22)
+        if(!c.armed && coherent && radialReady){
+            c.armed=true
+            // Lock the app which is visibly selected at the moment intent becomes clear.
+            c.selection=selected
+        }
+        val threshold=config.swipeDistance
+        val isStraight=y>=threshold && x<=y*.42+4.0 &&
+            c.horizontal<=y*.65+6.0 && c.backward<=y*.20+4.0
+        val departed=radial>=max(11.0,threshold*.26) || c.nearInput
+        if(c.armed && isStraight && departed)
+            return Decision(true,1.0,c.direction,c.selection)
+        if(c.armed)
+            return Decision(true,(y/threshold).coerceIn(0.0,.99),c.direction)
+        // Very early straight motion at the input anchor should not disturb the
+        // selected app. A tangent far away still scrolls while evidence gathers.
+        return Decision(c.nearInput && y>=0 && yStep>xStep*1.35)
+    }
+}
+
+/** Ramped transport between a thumb's linear micro motion and polar rotation. */
+internal class AngularIntent {
+    private var confidence=0.0
+    fun reset(){confidence=0.0}
+    fun blend(r0:Double,r1:Double,angle:Double,deadZone:Double,dt:Double):Double{
+        val floor=max(16.0,deadZone*3.0)
+        val radiusWeight=RingEdge.smooth((min(r0,r1)-floor)/20.0)
+        val tangent=abs(angle)*(r0+r1)/2
+        val radial=abs(r1-r0)
+        val evidence=if(tangent+radial>1e-6)tangent/(tangent+radial) else 0.0
+        val target=radiusWeight*RingEdge.smooth((evidence-.52)/.33)
+        val adaptation=1-exp(-dt/.030)
+        confidence+=(target-confidence)*adaptation
+        // Never let the accumulated confidence turn a passage through the touch
+        // origin into an arbitrarily large change in polar angle.
+        return min(radiusWeight,confidence).coerceIn(0.0,1.0)
+    }
+}
+
+/** Monotone critical spring, solved analytically; independent of frame rate. */
+internal object CriticalMotion {
+    data class State(val position:Double,val velocity:Double)
+    fun step(position:Double,velocity:Double,target:Double,omega:Double,seconds:Double):State{
+        val w=omega.coerceAtLeast(1.0);val t=seconds.coerceAtLeast(0.0)
+        val displacement=position-target
+        val b=velocity+w*displacement
+        val decay=exp(-w*t)
+        return State(target+(displacement+b*t)*decay,(velocity-w*b*t)*decay)
+    }
+    // Preserve directed momentum when possible; at boundaries or a selected
+    // detent, constrain velocity so it cannot overshoot or switch apps unasked.
+    fun directedVelocity(position:Double,velocity:Double,target:Double,omega:Double):Double{
+        val delta=target-position
+        if(delta==0.0 || velocity*delta<=0.0)return 0.0
+        return sign(delta)*min(abs(velocity),abs(delta)*omega)
+    }
+}
