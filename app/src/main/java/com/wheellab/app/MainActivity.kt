@@ -158,7 +158,23 @@ class MainActivity : Activity() {
         // Bound the bitmap size so a large installed application list cannot grow unbounded per icon.
         val px=(68f*density).roundToInt().coerceIn(96,192)
         val bmp=Bitmap.createBitmap(px,px,Bitmap.Config.ARGB_8888)
-        drawable.setBounds(0,0,px,px);drawable.draw(Canvas(bmp));return bmp
+        drawable.setBounds(0,0,px,px);drawable.draw(Canvas(bmp))
+        if(drawable !is android.graphics.drawable.AdaptiveIconDrawable){
+            val side=24
+            val samples=IntArray(side*side){i->
+                bmp.getPixel((i%side*px/side).coerceAtMost(px-1),(i/side*px/side).coerceAtMost(px-1))
+            }
+            if(LegacyIconContrast.needsContrast(samples)){
+                val corrected=Bitmap.createBitmap(px,px,Bitmap.Config.ARGB_8888)
+                val paint=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply{
+                    val f=LegacyIconContrast.DARKEN_FACTOR
+                    colorFilter=ColorMatrixColorFilter(ColorMatrix().apply{setScale(f,f,f,1f)})
+                }
+                Canvas(corrected).drawBitmap(bmp,0f,0f,paint)
+                bmp.recycle();return corrected
+            }
+        }
+        return bmp
     }
     @Suppress("DEPRECATION")
     private fun refreshApps(){

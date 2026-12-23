@@ -13,14 +13,16 @@
 静止页与波轮实际用 Android NATIVE Canvas 渲染审查。首轮发现浅色示例图标对比度过低，外侧近乎消失，影响扫读；修改为适度压暗单色图标、提高非选中项常规亮度、仅在真正边缘淡出，加大图标到 48dp，弧线仅覆盖实际可见的列表一侧。标题过长按可用宽度省略，避免偏置圆心时截出屏幕。在不降低抖动门槛的前提下默认微动步距由 22dp 减至 18dp，降低前几项的拇指位移。重新生成同一组实际原生画面与单测，真机图标和触觉仍须在 annibale 检查。
 
 ## 第二轮：独立大圆环 UI/UX（2026-12-23）
-用户两张示意图表达的是**指纹交互触点与屏外圆环中心分离**，而非固定示意图比例。保留全屏指纹坐标 (50%, 75.9277%)；圆环顶点距触点约 116dp（随可用屏宽自适应），中心 x 是画布中线，半径初始值为 0.90×可用屏宽且保证旋转中心至少在物理屏幕底边外 24dp（按实际坐标换算导航栏）。图标尺寸约 56dp，中心距采用 icon+16dp 的弦长，按几何求真实角步长；同一环带上等大的图标随切线刚性旋转，不做透视式尺寸衰减。屏幕只截取圆环上沿，初始列表只向右展开；双侧有内容时对称。屏缘固定约 20–36dp 的空间透明遮罩，真实截断图标而非整个图标突然隐去。背景、标签与操作反馈保持中性；图标保留应用识别色，并按屏幕密度预算位图分辨率（每项上限 192px），不额外附加色块、描边、玻璃、实体盘面。
+用户两张示意图表达的是**指纹交互触点与屏外圆环中心分离**，而非固定示意图比例。保留全屏指纹坐标 (50%, 75.9277%)；圆环顶点距触点约 116dp（随可用屏宽自适应），中心 x 是画布中线，半径初始值为 0.90×可用屏宽且保证旋转中心至少在物理屏幕底边外 24dp（按实际坐标换算导航栏）。图标尺寸约 56dp，中心距采用 icon+16dp 的弦长，按几何求真实角步长；同一环带上等大的图标随切线刚性旋转，不做透视式尺寸衰减。屏幕只截取圆环上沿，初始列表只向右展开；双侧有内容时对称。屏缘固定约 20–36dp 的空间透明遮罩，真实截断图标而非整个图标突然隐去。背景、标签与操作反馈保持中性；图标保留应用识别色，并按屏幕密度预算位图分辨率（每项上限 192px）；仅对在浅底上几乎不可见的透明旧式图标做有限明度修正。正常 adaptive/不透明品牌图标不改色，不额外附加色块、描边、玻璃、实体盘面。
 
 以下依据与项目选择分别记录；数值是 WheelLab 的设计决策，不宣称 Apple/Google 规定了这种圆环尺寸。
 - [Apple HIG Layout](https://developer.apple.com/design/human-interface-guidelines/layout): 实际可用区域、自适应、统一间距与对称边缘提示。
 - [Apple HIG Motion](https://developer.apple.com/design/human-interface-guidelines/motion): 短促准确、有明确目的、与手势一致、无需等待结束。进入约 220ms（逆时针入位 .65 槽，非弹跳）、退出约 140ms（反向退位 .44 槽）；操作打断入场时从当前偏移快速收敛，无重新播放。系统动画开关关闭时立即显示/吸附。
 - [Google Android Carousel](https://developer.android.com/develop/ui/compose/components/carousel): 等尺寸 uncontained 视觉内容从边缘继续，中心焦点适合主选项；借鉴此逻辑但采用独立曲线，不移植水平 carousel 组件。
 - [Google Material 3 motion](https://m3.material.io/styles/motion/easing-and-duration/applying-easing-duration): 小面积过渡短时，进场略长于出场；空间运动与透明度分别处理。
-- [Google Android Accessibility](https://developer.android.com/design/ui/mobile/guides/foundations/accessibility): 可点击区域至少 48dp、可读的文字对比及尺寸；指纹触点原有 58dp 直径有效命中区，环带命中带不小于图标直径。焦点文字 16sp，辅助文字 12sp；搜索保留。
+- [Google Android Accessibility](https://developer.android.com/design/ui/mobile/guides/foundations/accessibility): 可点击区域至少 48dp、可读的文字对比及尺寸；指纹触点原有 58dp 直径有效命中区，环带命中带不小于图标直径。单一焦点文字 16sp；调试状态辅助文字 12sp（正常状态隐藏测试来源/序号，减少干扰）；搜索保留。
 - [Google Android Haptics](https://developer.android.com/develop/ui/views/haptics/haptics-principles): 触觉跟随实际状态变化，快速连续档位减轻反馈；长按起始和越档区分，使用平台常量，不请求新权限。
 
 输入映射：按指纹位置起手仍沿原触点控制微动与绕指尖转动。放手后直接抓住可见环带时，按虚拟大圆的角度一比一滚动，避免原先小半径映射带来的过快滑移；垂直确认/关闭与环带切线移动继续区分。手指放开不启动。所有更新仅在普通应用内部，保留权限边界。
+
+真实 Canvas 首轮自审：旧 Android 系统测试 glyph 素材过浅且低分辨率，不足以代表当前 launcher 图标；测试场景用清晰、通用、高 DPI 的代表性 fixture 图标重新渲染（明确不是用户手机真实 App 图标）。正常界面移除模拟来源和序号的重复文字，仅在调试轨迹中显示；实际 App 仍读取系统原始 launcher drawable。

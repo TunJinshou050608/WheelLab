@@ -349,9 +349,11 @@ class WheelView(context: Context, config: WheelConfig, x:Float, y:Float,
                     label+="…"
                 }
                 c.text(label,trackX,labelY,font,Color.argb((motion.alpha*255).roundToInt(),29,29,29),true)
-                val type=when{chosen.source->"模拟消息来源";chosen.pinned->"固定应用";else->""}
-                val positionLabel=if(type.isEmpty())"${selected+1} / ${list.size}" else "$type · ${selected+1} / ${list.size}"
-                c.text(positionLabel,trackX,labelY-font-6f,metaFont,Color.argb((motion.alpha*255).roundToInt(),96,96,94))
+                if(engine.config.trace){
+                    val type=when{chosen.source->"模拟消息来源";chosen.pinned->"固定应用";else->""}
+                    val positionLabel=if(type.isEmpty())"${selected+1} / ${list.size}" else "$type · ${selected+1} / ${list.size}"
+                    c.text(positionLabel,trackX,labelY-font-6f,metaFont,Color.argb((motion.alpha*255).roundToInt(),96,96,94))
+                }
             }
             if(motion.running)postInvalidateOnAnimation()
         }

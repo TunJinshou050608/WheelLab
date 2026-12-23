@@ -4,6 +4,9 @@ import android.content.ComponentName
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
 import android.os.Looper
 import android.os.SystemClock
 import android.view.MotionEvent
@@ -37,11 +40,31 @@ class VisualQaTest {
         obj.javaClass.getDeclaredField(name).apply{isAccessible=true}.set(obj,value)
     }
     private fun advance(ms:Long)=Shadows.shadowOf(Looper.getMainLooper()).idleFor(ms,TimeUnit.MILLISECONDS)
-    private fun bitmapIcon(a:MainActivity,id:Int):Bitmap{
-        val bmp=Bitmap.createBitmap(96,96,Bitmap.Config.ARGB_8888)
-        val drawable=a.getDrawable(id)!!.mutate()
-        drawable.setBounds(4,4,92,92)
-        drawable.draw(Canvas(bmp));return bmp
+    // High-DPI representative launcher assets. These are deliberately generic fixtures,
+    // not installed app icons or user phone data. The Activity/View render the actual UI.
+    private fun fixtureIcon(index:Int):Bitmap {
+        val bmp=Bitmap.createBitmap(192,192,Bitmap.Config.ARGB_8888)
+        val c=Canvas(bmp);c.scale(2f,2f)
+        val p=Paint(Paint.ANTI_ALIAS_FLAG)
+        val colors=intArrayOf(0xff279760.toInt(),0xff30343c.toInt(),0xff3974c7.toInt(),
+            0xff278d69.toInt(),0xfff4f1ee.toInt(),0xff59636f.toInt(),0xffa94f81.toInt(),
+            0xff31697a.toInt(),0xff3a70b7.toInt())
+        p.color=colors[index]
+        c.drawRoundRect(4f,4f,92f,92f,22f,22f,p)
+        p.color=if(index==4)0xff34373b.toInt() else Color.WHITE
+        p.strokeCap=Paint.Cap.ROUND;p.strokeJoin=Paint.Join.ROUND;p.strokeWidth=5f
+        when(index){
+            0->{c.drawRoundRect(24f,27f,73f,62f,13f,13f,p);val tail=Path().apply{moveTo(33f,57f);lineTo(29f,70f);lineTo(46f,59f);close()};c.drawPath(tail,p);p.color=colors[0];for(x in listOf(36f,48f,60f))c.drawCircle(x,45f,3f,p)}
+            1->{p.style=Paint.Style.STROKE;c.drawRoundRect(23f,31f,73f,67f,9f,9f,p);c.drawCircle(48f,49f,13f,p);c.drawLine(35f,31f,40f,24f,p);c.drawLine(40f,24f,56f,24f,p);c.drawLine(56f,24f,61f,31f,p)}
+            2->{val folder=Path().apply{moveTo(23f,30f);lineTo(43f,30f);lineTo(49f,36f);lineTo(73f,36f);lineTo(73f,66f);lineTo(23f,66f);close()};c.drawPath(folder,p);p.color=0xffbfd8f4.toInt();c.drawRoundRect(21f,42f,75f,70f,5f,5f,p)}
+            3->{p.style=Paint.Style.STROKE;p.strokeWidth=9f;val handset=Path().apply{moveTo(32f,30f);quadTo(31f,55f,56f,65f);lineTo(66f,58f)};c.drawPath(handset,p);p.style=Paint.Style.FILL;c.drawRoundRect(25f,24f,39f,39f,4f,4f,p);c.drawRoundRect(58f,51f,73f,65f,4f,4f,p)}
+            4->{p.style=Paint.Style.STROKE;c.drawRoundRect(25f,29f,71f,72f,7f,7f,p);c.drawLine(26f,42f,70f,42f,p);c.drawLine(36f,23f,36f,34f,p);c.drawLine(60f,23f,60f,34f,p);p.style=Paint.Style.FILL;p.textSize=23f;p.typeface=android.graphics.Typeface.create("sans-serif-medium",0);p.textAlign=Paint.Align.CENTER;c.drawText("23",48f,65f,p)}
+            5->{p.style=Paint.Style.STROKE;c.drawCircle(48f,48f,18f,p);c.drawCircle(48f,48f,6f,p);for(i in 0..7){val a=i*Math.PI/4;c.drawLine((48+20*kotlin.math.cos(a)).toFloat(),(48+20*kotlin.math.sin(a)).toFloat(),(48+26*kotlin.math.cos(a)).toFloat(),(48+26*kotlin.math.sin(a)).toFloat(),p)}}
+            6->{p.style=Paint.Style.STROKE;c.drawLine(45f,63f,45f,33f,p);c.drawLine(45f,33f,63f,28f,p);c.drawLine(63f,28f,63f,56f,p);p.style=Paint.Style.FILL;c.drawOval(30f,57f,47f,70f,p);c.drawOval(48f,50f,65f,63f,p)}
+            7->{val pin=Path().apply{moveTo(48f,73f);cubicTo(15f,44f,29f,23f,48f,23f);cubicTo(67f,23f,81f,44f,48f,73f);close()};c.drawPath(pin,p);p.color=colors[7];c.drawCircle(48f,43f,8f,p)}
+            else->{p.style=Paint.Style.STROKE;c.drawCircle(48f,48f,24f,p);c.drawOval(36f,24f,60f,72f,p);c.drawLine(25f,48f,71f,48f,p)}
+        }
+        return bmp
     }
     private fun snapshot(v:View,name:String,w:Int=v.width,h:Int=v.height){
         assertTrue(w>0&&h>0)
@@ -66,14 +89,10 @@ class VisualQaTest {
         put(activity,"destroyed",true)
         field<java.util.concurrent.ExecutorService>(activity,"worker").shutdownNow()
         advance(50)
-        val names=listOf("微信","相机","文件管理","电话","日历","设置","音乐","地图","浏览器")
-        val iconIds=listOf(android.R.drawable.ic_dialog_email,android.R.drawable.ic_menu_camera,
-            android.R.drawable.ic_menu_agenda,android.R.drawable.ic_menu_call,android.R.drawable.ic_menu_today,
-            android.R.drawable.ic_menu_preferences,android.R.drawable.ic_media_play,android.R.drawable.ic_dialog_map,
-            android.R.drawable.ic_menu_search)
+        val names=listOf("消息","相机","文件","电话","日历","设置","音乐","地图","浏览器")
         val fixtures=names.mapIndexed{i,name->
             val id="fixture.app$i"
-            AppEntry(id,name,searchKeys(name,name),ComponentName(id,"$id.MainActivity"),bitmapIcon(activity,iconIds[i]))
+            AppEntry(id,name,searchKeys(name,name),ComponentName(id,"$id.MainActivity"),fixtureIcon(i))
         }
         put(activity,"apps",fixtures)
         put(activity,"source",fixtures.first().id)
