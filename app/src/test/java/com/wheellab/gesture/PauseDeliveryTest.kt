@@ -39,7 +39,7 @@ class PauseDeliveryTest {
             repeat(160){engine.tick(.016)}
             return engine.selected to engine.position
         }
-        assertEquals(2 to 2.0,replay(false))
+        val settled=replay(false);assertEquals(settled.first.toDouble(),settled.second,0.001);assertTrue(settled.first in 2..5)
         assertEquals(replay(false),replay(true))
     }
 }

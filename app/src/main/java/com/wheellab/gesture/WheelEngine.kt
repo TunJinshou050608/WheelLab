@@ -54,6 +54,8 @@ class WheelEngine(var config: WheelConfig = WheelConfig()) {
     private var turnStart:Point?=null
     private val vertical=VerticalIntent()
     private val angular=AngularIntent()
+    private val orbit=ThumbOrbit()
+    private val gain=ScrollGain()
 
     fun open(center: Point, size: Int) {
         origin = center; count = size.coerceAtLeast(0)
@@ -64,7 +66,7 @@ class WheelEngine(var config: WheelConfig = WheelConfig()) {
         resetRecognition()
     }
     private fun resetRecognition(){
-        vertical.reset();angular.reset();intentProgress=0.0;intentDirection=0;activated=false;turnStart=null;rawSpeed=0.0
+        vertical.reset();angular.reset();orbit.reset(last);gain.reset();intentProgress=0.0;intentDirection=0;activated=false;turnStart=null;rawSpeed=0.0
     }
     fun close() {
         isOpen=false;down=false;locked=false;velocity=0.0;mode=GestureMode.CLOSED
@@ -76,7 +78,7 @@ class WheelEngine(var config: WheelConfig = WheelConfig()) {
         last=p;touchStart=p;lastTime=timeMs;lastMotionTime=timeMs;down=true;arcDrag=fromArc
         directTrack=if(fromArc)track else null
         velocity=0.0;resetRecognition()
-        activated=fromArc || radius(p)>=max(18.0,config.deadZone*3.0)
+        activated=fromArc || radius(p)>FingerprintAnchor.HIT_RADIUS_DP
         if(activated && !fromArc)angular.reset(established=true)
         mode=if(fromArc) GestureMode.ARC_DRAG else GestureMode.READY
     }
@@ -105,7 +107,7 @@ class WheelEngine(var config: WheelConfig = WheelConfig()) {
         val r0=radius(old);val r1=radius(p)
         val speed=hypot(dx,dy)/dt
         if(elapsed>=85L){
-            vertical.reset();angular.reset();velocity=0.0;turnStart=null;rawSpeed=0.0
+            vertical.reset();angular.reset();orbit.pause(old);gain.reset();velocity=0.0;turnStart=null;rawSpeed=0.0
             mode=if(arcDrag)GestureMode.ARC_DRAG else GestureMode.READY
         }
         // A thumb slows as it changes its mind. Detect a material slowdown with
@@ -119,7 +121,14 @@ class WheelEngine(var config: WheelConfig = WheelConfig()) {
         rawSpeed=speed
         // Vertical and rotary evidence run in parallel on the raw path, before
         // transport is applied, so a change of mind never waits for a mode switch.
-        val decision=vertical.update(old,p,r0,r1,selected,config,mode==GestureMode.ROTATION)
+        val tentative=if(!orbit.active||arcDrag)vertical.update(old,p,r0,r1,selected,config,mode==GestureMode.ROTATION,
+                !arcDrag && radius(touchStart)>18.0 && hypot(old.x-touchStart.x,old.y-touchStart.y)<16.0)
+            else VerticalIntent.Decision()
+        val o=if(!arcDrag)orbit.update(old,p,selected,config,!tentative.suppressScroll) else null
+        val decision=if(o?.active==true){
+            vertical.reset();turnStart=null
+            VerticalIntent.Decision(o.hold,o.preview,o.direction,o.confirm)
+        }else tentative
         val wasVertical=intentProgress>0
         intentProgress=decision.progress;intentDirection=decision.direction
         if(decision.confirmedIndex!=null){
@@ -164,14 +173,21 @@ class WheelEngine(var config: WheelConfig = WheelConfig()) {
         val change=if(directTrack!=null){
             mode=GestureMode.ARC_DRAG
             if(abs(dy)>abs(dx)*1.4 && abs(ad)*(r0+r1)/2<abs(r1-r0)*.75)0.0
-            else -ad/directTrack!!.stepRadians
+            else {
+                val distance=ad*directTrack!!.radius
+                -ad/directTrack!!.stepRadians*gain.direct(distance,dt)
+            }
+        }else if(o?.active==true){
+            mode=GestureMode.ROTATION
+            -o.distance/config.step*config.rotationGain*gain.thumb(o.distance,dt,config.acceleration)
         }else{
             val weight=angular.blend(radius(effectiveOld),r1,ad,config.deadZone,dt)
             mode=if(weight>=.5)GestureMode.ROTATION else if(arcDrag)GestureMode.ARC_DRAG else GestureMode.MICRO
             val linear=-deltaX/config.step
             val angularSpeed=abs(ad)/dt
             val multiplier=1.0+config.acceleration*(angularSpeed/7.0).coerceIn(0.0,1.75)
-            val rotary=-ad*config.radius/config.step*config.rotationGain*multiplier
+            // Bound the geometric fallback before the moving orbit is established.
+            val rotary=-ad*min(config.radius,(radius(effectiveOld)+r1)*.5)/config.step*config.rotationGain*multiplier
             linear*(1-weight)+rotary*weight
         }
         val prior=position
@@ -183,7 +199,7 @@ class WheelEngine(var config: WheelConfig = WheelConfig()) {
         if(elapsed>=160)velocity=0.0
         // A genuine reversal shouldn't inherit a stale fling velocity.
         if(actual*velocity<0 && abs(actual)>3.0)velocity*=.25
-        velocity=(velocity+(actual-velocity)*alpha).coerceIn(-40.0,40.0)
+        velocity=(velocity+(actual-velocity)*alpha).coerceIn(-65.0,65.0)
         if((position==0.0 && velocity<0)||(position==lastIndex().toDouble() && velocity>0))velocity=0.0
         return Outcome.None
     }
@@ -199,7 +215,7 @@ class WheelEngine(var config: WheelConfig = WheelConfig()) {
         // A direct grab preserves projected momentum. A geared thumb gesture
         // settles the already selected detent instead of unexpectedly flying on.
         val projected=if(directFling)
-            (position+(v/config.damping.coerceAtLeast(2.0)).coerceIn(-4.0,4.0))
+            (position+(v/config.damping.coerceAtLeast(2.0)).coerceIn(-8.0,8.0))
                 .roundToInt().coerceIn(0,lastIndex()).toDouble()
             else selected.toDouble()
         startSettling(projected,v,if(directFling && projected!=selected.toDouble())GestureMode.INERTIA else GestureMode.SNAP)

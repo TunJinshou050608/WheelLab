@@ -2,6 +2,7 @@ package com.wheellab.gesture
 
 /** The grey fingerprint target in the supplied 943 × 2048 portrait screenshot. */
 object FingerprintAnchor {
+    const val HIT_RADIUS_DP=46.0
     const val SCREEN_X = 471.5f / 943f
     const val SCREEN_Y = 1555f / 2048f
 

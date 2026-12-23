@@ -160,4 +160,27 @@ class TouchDeliveryQaTest {
             assertTrue(r.view.isExpanded());assertTrue(r.launches.isEmpty())
         }finally{r.finish()}
     }
+    @Test fun enlargedAnchorAcceptsRelaxedOffCenterPressButNotBackground(){
+        for((dx,dy) in listOf(40f to 0f,-35f to 24f,0f to -43f)){
+            val r=Rig()
+            try {
+                r.send(MotionEvent.ACTION_DOWN,r.x+dx*r.density,r.y+dy*r.density)
+                advance(280)
+                assertTrue("off-center hold $dx,$dy should open",r.view.isExpanded())
+                // A straight swipe from the actual landing point must not rotate
+                // around the old fingerprint center before confirmation.
+                for(i in 1..20){
+                    advance(10)
+                    r.send(MotionEvent.ACTION_MOVE,r.x+dx*r.density,r.y+(dy-i*4)*r.density)
+                }
+                assertEquals(listOf(r.entries[0].app.id),r.launches)
+            }finally{r.finish()}
+        }
+        val r=Rig()
+        try{
+            r.send(MotionEvent.ACTION_DOWN,r.x+52*r.density,r.y)
+            advance(400);assertFalse(r.view.isExpanded())
+        }finally{r.finish()}
+    }
+
 }

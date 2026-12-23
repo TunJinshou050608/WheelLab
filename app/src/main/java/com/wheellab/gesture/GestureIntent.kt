@@ -19,18 +19,20 @@ internal class VerticalIntent {
         var selection:Int, var minRadius:Double,var maxRadius:Double,
         var forward:Double=0.0,var backward:Double=0.0,var horizontal:Double=0.0,
         var lateralRun:Double=0.0,var armed:Boolean=false,var orbital:Boolean=false,
-        val establishedOrbit:Boolean=orbital
+        val establishedOrbit:Boolean=orbital,
+        val ambiguousStart:Boolean=false,
+        val path:MutableList<Point> = mutableListOf(start)
     )
     private var candidate:Candidate?=null
     fun reset(){candidate=null}
 
-    fun update(old:Point,p:Point,r0:Double,r1:Double,selected:Int,config:WheelConfig,rotating:Boolean):Decision{
+    fun update(old:Point,p:Point,r0:Double,r1:Double,selected:Int,config:WheelConfig,rotating:Boolean,ambiguousStart:Boolean=false):Decision{
         val dx=p.x-old.x;val dy=p.y-old.y
         val xStep=abs(dx);val yStep=abs(dy)
         fun start(orbit:Boolean=rotating):Candidate? =
             if(yStep>.10 && yStep>=xStep*1.12)
                 Candidate(old,if(dy>0)1 else -1,r0<max(18.0,config.deadZone*3.0),
-                    selected,r0,r0,orbital=orbit)
+                    selected,r0,r0,orbital=orbit,ambiguousStart=ambiguousStart)
             else null
         var c=candidate?:start()
         if(c==null)return Decision()
@@ -42,6 +44,7 @@ internal class VerticalIntent {
             else c.orbital=false // keep the initial stroke evidence of a tentative straight swipe
         }
         fun accumulate(a:Candidate){
+            if(hypot(p.x-a.path.last().x,p.y-a.path.last().y)>=3.0)a.path.add(p)
             val flow=dy*a.direction
             a.forward+=max(0.0,flow);a.backward+=max(0.0,-flow)
             a.horizontal+=xStep
@@ -64,6 +67,28 @@ internal class VerticalIntent {
             if(c==null){candidate=null;return Decision()}
             accumulate(c);y=netY(c)
         }
+        // A curved candidate may return to its original x coordinate and
+        // look vertical by net displacement. Inspect the entire chord instead.
+        val chord=hypot(p.x-c.start.x,p.y-c.start.y)
+        val deviation=if(chord<=1e-6)0.0 else c.path.maxOf{q->
+            abs((p.x-c.start.x)*(q.y-c.start.y)-(p.y-c.start.y)*(q.x-c.start.x))/chord
+        }
+        // Compare three long chords, not adjacent noisy samples. A genuine
+        // continuously bending side of an ellipse can have little net x.
+        var coherentCurve=false
+        if(y>=28.0&&c.path.size>=5&&deviation>=3.1){
+            val one=c.path.minByOrNull{abs((it.y-c.start.y)*c.direction-y/3)}!!
+            val two=c.path.minByOrNull{abs((it.y-c.start.y)*c.direction-y*2/3)}!!
+            val a1=atan2(one.y-c.start.y,one.x-c.start.x)
+            val a2=atan2(two.y-one.y,two.x-one.x)
+            val a3=atan2(p.y-two.y,p.x-two.x)
+            val u=wrapAngle(a2-a1);val v=wrapAngle(a3-a2)
+            coherentCurve=u*v>0&&min(abs(u),abs(v))>.07&&abs(u+v)>.42
+        }
+        if(y>=22.0&&deviation>max(5.0,y*.125)||coherentCurve){
+            candidate=null
+            return Decision()
+        }
         candidate=c
         val x=netX(c)
         val radial=c.maxRadius-c.minRadius
@@ -78,8 +103,8 @@ internal class VerticalIntent {
         }
         if(c.orbital)return Decision()
         if(!c.armed && coherent && radialReady)c.armed=true
-        val threshold=config.swipeDistance
-        val isStraight=y>=threshold && x<=y*.42+4.0 &&
+        val threshold=config.swipeDistance+if(c.ambiguousStart)12.0 else 0.0
+        val isStraight=y>=threshold && x<=y*.32+3.5 &&
             c.horizontal<=y*.65+6.0 && c.backward<=y*.20+4.0
         val departed=radial>=max(11.0,threshold*.26) || c.nearInput
         if(c.armed && isStraight && departed)

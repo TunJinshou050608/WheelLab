@@ -203,7 +203,7 @@ class WheelView(context: Context, config: WheelConfig, x:Float, y:Float,
             MotionEvent.ACTION_DOWN -> {
                 val p=point(e)
                 val openOnDown=engine.isOpen
-                allowHold=isNear(p,center(),29.0)
+                allowHold=isNear(p,center(),FingerprintAnchor.HIT_RADIUS_DP)
                 val track=if(openOnDown)ringTrack() else null
                 // Only a contact on an interactive region owns this gesture.
                 // An incidental touch on the background must not freeze an

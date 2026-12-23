@@ -99,7 +99,7 @@ class GestureIntentReplayTest {
         val selections=listOf(17L,8L,4L).map{ interval->
             val e=engine();e.begin(t.apex,0,fromArc=true,track=t)
             assertTrue(trace(e,140,interval){f->t.slot(-2.0*f).center}.isEmpty())
-            assertEquals(2.0,e.position,.001)
+            assertTrue("faster drag should gain",e.position>2.0 && e.position<4.2)
             val before=e.selected
             e.release(145);assertTrue(e.isOpen);settle(e)
             assertTrue(e.selected>before)
