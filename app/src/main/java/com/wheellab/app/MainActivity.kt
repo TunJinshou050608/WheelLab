@@ -102,8 +102,9 @@ class MainActivity : Activity() {
 
     @Suppress("DEPRECATION")
     private fun defaultCenterInCanvas(): FingerprintAnchor.Fractions? {
-        val bounds = if(android.os.Build.VERSION.SDK_INT>=30) windowManager.maximumWindowMetrics.bounds
-        else Rect().apply {
+        val metrics = if(android.os.Build.VERSION.SDK_INT>=30) windowManager.maximumWindowMetrics.bounds else null
+        // Some display/window implementations report empty metrics before the window settles.
+        val bounds = metrics?.takeIf { it.width()>0 && it.height()>0 } ?: Rect().apply {
             val size=android.graphics.Point()
             windowManager.defaultDisplay.getRealSize(size)
             set(0,0,size.x,size.y)

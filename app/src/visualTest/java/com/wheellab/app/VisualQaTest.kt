@@ -84,7 +84,14 @@ class VisualQaTest {
         root.viewTreeObserver.dispatchOnGlobalLayout()
         val x=view.width*field<Float>(view,"cxFrac")
         val y=view.height*field<Float>(view,"cyFrac")
-        val screen=activity.windowManager.maximumWindowMetrics.bounds
+        val reported=activity.windowManager.maximumWindowMetrics.bounds
+        @Suppress("DEPRECATION")
+        val screen=if(reported.width()>0&&reported.height()>0)reported else android.graphics.Rect().apply{
+            val size=android.graphics.Point()
+            activity.windowManager.defaultDisplay.getRealSize(size)
+            set(0,0,size.x,size.y)
+        }
+        assertTrue("fixture display has real screen bounds",screen.width()>0 && screen.height()>0)
         val location=IntArray(2);view.getLocationOnScreen(location)
         assertEquals(screen.left+screen.width()*.5f,location[0]+x,1.0f)
         assertEquals(screen.top+screen.height()*(1555f/2048f),location[1]+y,1.0f)
