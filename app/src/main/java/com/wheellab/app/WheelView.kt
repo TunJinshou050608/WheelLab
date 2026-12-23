@@ -49,7 +49,9 @@ class WheelView(context: Context, config: WheelConfig, x:Float, y:Float,
     private val maskPaint=Paint(Paint.ANTI_ALIAS_FLAG).apply{
         xfermode=PorterDuffXfermode(PorterDuff.Mode.DST_IN)
     }
-    private var maskKey:Pair<Float,Float>?=null
+    private var maskWidth=Float.NaN
+    private var maskFade=Float.NaN
+    private val screenLocation=IntArray(2)
     private fun motionEnabled()=ValueAnimator.areAnimatorsEnabled()
     private fun ringTrack():RingTrack{
         val finger=center()
@@ -58,13 +60,26 @@ class WheelView(context: Context, config: WheelConfig, x:Float, y:Float,
         val previous=trackCache
         if(previous!=null&&previous.viewportWidth==w&&previous.viewportHeight==h&&trackAnchorY==finger.y)return previous
         trackAnchorY=finger.y
-        return RingTrack.layout(w,h,finger,engine.config).also{trackCache=it}
+        return RingTrack.layout(w,h,finger,engine.config,displayBottomLocal(h)).also{trackCache=it}
+    }
+    @Suppress("DEPRECATION")
+    private fun displayBottomLocal(canvasHeight:Double):Double{
+        val wm=context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        val bounds=if(android.os.Build.VERSION.SDK_INT>=30)wm.maximumWindowMetrics.bounds else null
+        val bottom=if(bounds!=null&&bounds.width()>0&&bounds.height()>0)bounds.bottom else {
+            val size=android.graphics.Point();wm.defaultDisplay.getRealSize(size);size.y
+        }
+        getLocationOnScreen(screenLocation)
+        return max(canvasHeight,(bottom-screenLocation[1])/d.toDouble())
+    }
+    override fun onLayout(changed:Boolean,left:Int,top:Int,right:Int,bottom:Int){
+        super.onLayout(changed,left,top,right,bottom)
+        if(changed)trackCache=null
     }
     private fun applyEdgeMask(c:Canvas,track:RingTrack,y1:Float,y2:Float){
         val w=track.viewportWidth.toFloat();val fade=track.fadeWidth.toFloat().coerceAtMost(w*.49f)
-        val key=w to fade
-        if(maskKey!=key){
-            maskKey=key
+        if(maskWidth!=w||maskFade!=fade){
+            maskWidth=w;maskFade=fade
             maskPaint.shader=LinearGradient(0f,0f,w,0f,
                 intArrayOf(Color.TRANSPARENT,Color.BLACK,Color.BLACK,Color.TRANSPARENT),
                 floatArrayOf(0f,fade/w,1f-fade/w,1f),Shader.TileMode.CLAMP)

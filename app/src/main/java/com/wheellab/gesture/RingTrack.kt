@@ -35,7 +35,7 @@ data class RingTrack(
             abs(angle(p))<=maxAngle && abs(radiusAt(p)-radius)<=max(30.0,iconSize*.66)
 
     companion object {
-        fun layout(width: Double,height: Double,finger: Point,config: WheelConfig): RingTrack {
+        fun layout(width: Double,height: Double,finger: Point,config: WheelConfig,displayBottom:Double=height): RingTrack {
             require(width>0 && height>0)
             // Comfortable distance from the thumb, plus space for a single focal label.
             val icon=(config.ringIconDp*(width/400.0).coerceIn(.90,1.07)).coerceIn(48.0,68.0)
@@ -43,7 +43,7 @@ data class RingTrack(
                 .coerceAtMost(max(40.0,finger.y-icon*.72-50.0))
             val apexY=(finger.y-lift).coerceIn(min(height*.40,icon*.72+50.0),max(min(height*.40,icon*.72+50.0),height-icon*.76))
             // Larger shallow arc on tall/narrow screens; keep its centre off-screen.
-            val radius=max(width*config.ringRadiusRatio,height+28.0-apexY)
+            val radius=max(width*config.ringRadiusRatio,max(height,displayBottom)+24.0-apexY)
             val gap=config.ringGapDp
             val step=2*asin(((icon+gap)/(2*radius)).coerceIn(0.001,.45))
             return RingTrack(width,height,Point(width/2,apexY+radius),radius,icon,gap,step,

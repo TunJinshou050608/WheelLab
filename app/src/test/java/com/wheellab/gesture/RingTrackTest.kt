@@ -42,6 +42,11 @@ class RingTrackTest {
             assertTrue(t.visibleSlots in 2.0..10.0)
         }
     }
+    @Test fun originIsOutsidePhysicalDisplayEvenWithNavigationInset(){
+        val t=RingTrack.layout(411.0,846.0,finger,WheelConfig(),displayBottom=894.0)
+        assertTrue(t.origin.y>=918.0)
+        assertEquals(track.apex.x,t.apex.x,1e-8);assertEquals(track.apex.y,t.apex.y,1e-8)
+    }
     @Test fun directDragFollowsActualTrackOneToOne(){
         val e=WheelEngine().apply{open(finger,30)}
         e.begin(track.apex,100,true,track)

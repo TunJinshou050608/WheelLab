@@ -154,8 +154,11 @@ class MainActivity : Activity() {
         if(reconfigure)canvas.configure(cfg,centerX,centerY)
     }
     private fun iconBitmap(drawable:Drawable): Bitmap {
-        val bmp=Bitmap.createBitmap(96,96,Bitmap.Config.ARGB_8888)
-        drawable.setBounds(0,0,96,96);drawable.draw(Canvas(bmp));return bmp
+        // Rasterise native adaptive/legacy launcher assets near the actual display density.
+        // Bound the bitmap size so a large installed application list cannot grow unbounded per icon.
+        val px=(68f*density).roundToInt().coerceIn(96,192)
+        val bmp=Bitmap.createBitmap(px,px,Bitmap.Config.ARGB_8888)
+        drawable.setBounds(0,0,px,px);drawable.draw(Canvas(bmp));return bmp
     }
     @Suppress("DEPRECATION")
     private fun refreshApps(){
