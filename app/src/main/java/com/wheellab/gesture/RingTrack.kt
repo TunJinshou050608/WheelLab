@@ -70,7 +70,10 @@ object RingMotion {
         if(!enabled||elapsed>=ENTER_MS)return Frame(0.0,1.0,false)
         val t=elapsed.coerceAtLeast(0L)/1000.0
         val step=CriticalMotion.step(ENTER_OFFSET,0.0,0.0,32.0,t)
-        return Frame(step.position,RingEdge.smooth(elapsed.toDouble()/ENTER_MS),true,step.velocity)
+        // The hold has already elapsed. Make the visual response readable in
+        // the first few frames; opacity finishes before spatial settling.
+        val reveal=(elapsed.toDouble()/140.0).coerceIn(0.0,1.0)
+        return Frame(step.position,1-(1-reveal).pow(2.0),true,step.velocity)
     }
     fun redirected(elapsed:Long,offset:Double,velocity:Double):Frame {
         if(elapsed>=140L)return Frame(0.0,1.0,false)

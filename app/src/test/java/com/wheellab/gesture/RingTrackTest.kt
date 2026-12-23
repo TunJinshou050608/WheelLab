@@ -90,6 +90,9 @@ class RingTrackTest {
         var prev=enter
         for(t in 1L..220){val f=RingMotion.entering(t);assertTrue(f.offset<=prev.offset&&f.alpha>=prev.alpha);prev=f}
         assertFalse(prev.running);assertEquals(0.0,prev.offset,1e-8);assertEquals(1.0,prev.alpha,1e-8)
+        assertTrue("feedback must show early after the hold",RingMotion.entering(40).alpha>.45)
+        assertEquals(1.0,RingMotion.entering(140).alpha,1e-9)
+        assertTrue(RingMotion.entering(140).running)
         assertFalse(RingMotion.entering(0,false).running)
         assertEquals(1.0,RingMotion.entering(0,false).alpha,0.0)
         val close=RingMotion.exiting(0);assertEquals(1.0,close.alpha,0.0)
