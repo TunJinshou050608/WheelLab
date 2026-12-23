@@ -36,7 +36,7 @@ internal class VerticalIntent {
         // Established rotary motion may pass through a vertical tangent without
         // becoming a confirmation. A new radial departure proposes a new stroke
         // at the currently visible selection, rather than carrying an old tangent.
-        if(c.orbital && yStep>=xStep*1.25 && abs(r1-r0)>.18){
+        if(c.orbital && yStep>=xStep*1.25 && abs(r1-r0)>max(.035,yStep*.09)){
             c=start(false)?:c
         }
         fun accumulate(a:Candidate){

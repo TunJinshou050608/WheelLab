@@ -99,6 +99,9 @@ class WheelEngine(var config: WheelConfig = WheelConfig()) {
             return Outcome.None
         }
         val r0=radius(old);val r1=radius(p)
+        // Android may send no MOVE events while the finger pauses. On restart
+        // do not inherit a half-finished hypothesis or fling from that pause.
+        if(elapsed>=85L){vertical.reset();angular.reset();velocity=0.0;mode=if(arcDrag)GestureMode.ARC_DRAG else GestureMode.READY}
         // Vertical and rotary evidence run in parallel on the raw path, before
         // transport is applied, so a change of mind never waits for a mode switch.
         val decision=vertical.update(old,p,r0,r1,selected,config,mode==GestureMode.ROTATION)
