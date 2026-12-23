@@ -1,0 +1,31 @@
+positive correct=360 wrong=0 miss=0 multiple=0; negative count=405 false=0
+ellipses=180 false=0 low movement=0; after-pause confirm=180/180
+ellipses=251 false=0 low movement=0; after-pause confirm=251/251
+ellipses=206 false=0 low movement=1 wrongDirection=0 maxStep=1.04; after-pause confirm=206/206
+cases=75 loopFalse=0 confirm=75 exact=49 withinOne=75 miss=0 previewMismatch=0 >1Off=0 meanCommitTravel=61.7
+m=-1 dt=4 jitter=false before=39 outcome=Launch(index=39) distance=62.6 predicted=39
+m=-1 dt=4 jitter=true before=39 outcome=Launch(index=39) distance=56.2 predicted=39
+m=-1 dt=8 jitter=false before=39 outcome=Launch(index=39) distance=61.9 predicted=39
+m=-1 dt=8 jitter=true before=39 outcome=Launch(index=39) distance=56.2 predicted=39
+m=-1 dt=16 jitter=false before=39 outcome=Launch(index=39) distance=63.4 predicted=39
+m=-1 dt=16 jitter=true before=39 outcome=Launch(index=40) distance=54.7 predicted=40
+m=1 dt=4 jitter=false before=61 outcome=Launch(index=60) distance=61.9 predicted=60
+m=1 dt=4 jitter=true before=61 outcome=Launch(index=60) distance=55.4 predicted=60
+m=1 dt=8 jitter=false before=61 outcome=Launch(index=61) distance=57.6 predicted=61
+m=1 dt=8 jitter=true before=61 outcome=Launch(index=61) distance=72.0 predicted=61
+m=1 dt=16 jitter=false before=61 outcome=Launch(index=61) distance=57.6 predicted=61
+m=1 dt=16 jitter=true before=61 outcome=Launch(index=61) distance=57.6 predicted=61
+720 ms, finger distance=2 slots, actual=2.000, final=2.00
+300 ms, finger distance=2 slots, actual=2.204, final=4.00
+140 ms, finger distance=2 slots, actual=3.471, final=9.00
+90 ms, finger distance=2 slots, actual=3.716, final=12.00
+variable two-loop samples=240 false=0 pausedConfirm=240/240
+zone=0 touched=6.11 coast100ms=2.03 coast300ms=4.23 coast600ms=5.42 afterRelease=5.89 ready=1030ms
+zone=1 touched=12.36 coast100ms=4.42 coast300ms=8.86 coast600ms=10.98 afterRelease=11.64 ready=1050ms
+zone=2 touched=3.55 coast100ms=1.22 coast300ms=2.52 coast600ms=3.25 afterRelease=3.45 ready=880ms
+samples=145 actionCount=0 horizontalRightDirection=73 wrongDirection=0 rightTravel=64.079 wrongTravel=0.000 totalPos=-1.446
+samples=142 actionCount=0 horizontalRightDirection=71 wrongDirection=0 rightTravel=61.056 wrongTravel=0.000 totalPos=1.694
+samples=139 actionCount=0 horizontalRightDirection=71 wrongDirection=0 rightTravel=61.060 wrongTravel=0.000 totalPos=1.788
+samples=136 actionCount=0 horizontalRightDirection=70 wrongDirection=0 rightTravel=60.061 wrongTravel=0.000 totalPos=0.592
+Release motion profile identical to accepted source.
+
