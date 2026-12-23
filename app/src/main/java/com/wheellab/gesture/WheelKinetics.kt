@@ -164,19 +164,22 @@ internal object WheelKinetics {
                 (railDuration==null||impactTime!=null||t>=railDuration)&&
                 (impactTime==null||t>=impactTime+peakTime)&&abs(target-state.position)<.006&&abs(state.velocity)<.085
     }
-    /** Direct list flicks have different control ergonomics from the small
-     * thumb zone. Calibrate travel using the measured screen-picker benchmark:
-     * low speeds settle nearby; vigorous flicks coast over many app slots.
-     * The finite, monotone speed profile is independent from touch gain. */
+    /** Shared visible-velocity flight for rail and thumb input. Low speeds
+     * settle nearby while vigorous flicks coast over many app slots. The
+     * finite monotone profile and friction control are independent of gain. */
     fun planRail(raw:Double,v:Double,upper:Double,selected:Int,friction:Double,snap:Double):Flight{
         val speed=abs(v)
         if(speed<MIN_FLING_SPEED||raw !in 0.0..upper)
             return plan(raw,v,upper,selected,friction,snap,true)
-        // A 30 slots/s lift travels roughly 20–22 slots, rather than 6–7.
-        // Low speed placement retains a short coast. The user's existing
-        // friction control still scales both, but the profiles are distinct.
+        // At 30 slots/s the default projection lasts about a second of
+        // initial-speed-equivalent travel. Low speed placement retains a
+        // short coast. Friction is applied only after the finger leaves.
         val projectionTime=(.27+.73*smooth((speed-5.0)/19.0))*4.6/friction.coerceIn(2.0,14.0)
-        val travel=min(min(speed*projectionTime,52.0),speed*1.25)
+        // At very high speeds, use gradual compression rather than a
+        // fixed slot-count cap that made the strongest fling stop earliest.
+        // The actual list endpoints still provide the physical bumper.
+        val highSpeedCompression=(35.0/max(35.0,speed)).pow(.20)
+        val travel=min(speed*projectionTime*highSpeedCompression,speed*1.25)
         val direction=sign(v);val projected=raw+direction*travel
         if(projected<0.0||projected>upper){
             val boundary=if(v<0)0.0 else upper

@@ -53,7 +53,7 @@ class WheelEngineTest {
     }
     @Test fun deliberateUpFromSelectedRadialDepartureLocksSelection(){
         val e=engine();e.begin(origin,0)
-        for(i in 1..14)move(e,pt(-i*5.0,0.0),i*60L)
+        for(i in 1..14)move(e,pt(-i*5.0,0.0),i*10L)
         val before=e.selected
         var action:Outcome=Outcome.None
         for(i in 1..24){val v=move(e,pt(-70.0,-i*4.0),140+i*10L);if(v!=Outcome.None)action=v}

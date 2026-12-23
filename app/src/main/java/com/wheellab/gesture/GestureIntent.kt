@@ -26,7 +26,7 @@ internal class VerticalIntent {
     private var candidate:Candidate?=null
     fun reset(){candidate=null}
 
-    fun update(old:Point,p:Point,r0:Double,r1:Double,selected:Int,config:WheelConfig,rotating:Boolean,ambiguousStart:Boolean=false,straightCommand:Boolean=false,strictRail:Boolean=false):Decision{
+    fun update(old:Point,p:Point,r0:Double,r1:Double,selected:Int,config:WheelConfig,rotating:Boolean,ambiguousStart:Boolean=false,straightCommand:Boolean=false,strictRail:Boolean=false,turnTarget:Int?=null):Decision{
         val dx=p.x-old.x;val dy=p.y-old.y
         val xStep=abs(dx);val yStep=abs(dy)
         fun start(orbit:Boolean=rotating):Candidate? =
@@ -90,6 +90,7 @@ internal class VerticalIntent {
             return Decision()
         }
         candidate=c
+        if(turnTarget!=null&&straightCommand)c.selection=turnTarget
         val x=netX(c)
         val radial=c.maxRadius-c.minRadius
         val coherent=if(strictRail)

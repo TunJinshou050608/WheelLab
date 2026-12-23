@@ -63,6 +63,10 @@ class WheelEngine(var config: WheelConfig = WheelConfig()) {
     private var cornerTravel=0.0
     private var linearConfirm:Point?=null
     private var linearDirection=0
+    private var linearTarget:Int?=null
+    private var linearTargetResolved=false
+    private data class Mark(val time:Long,val point:Point,val index:Int)
+    private val linearHistory=ArrayDeque<Mark>()
     private val vertical=VerticalIntent()
     private val angular=AngularIntent()
     private val orbit=ThumbOrbit()
@@ -79,7 +83,7 @@ class WheelEngine(var config: WheelConfig = WheelConfig()) {
         resetRecognition()
     }
     private fun resetRecognition(){
-        vertical.reset();angular.reset();orbit.reset(last);gain.reset();releaseVelocity.reset();intentProgress=0.0;intentDirection=0;activated=false;horizontalRun=0.0;horizontalEstablished=false;previousRawSpeed=0.0;commandTurn=null;cornerTravel=0.0;linearConfirm=null;linearDirection=0;scrollSamples=0
+        vertical.reset();angular.reset();orbit.reset(last);gain.reset();releaseVelocity.reset();intentProgress=0.0;intentDirection=0;activated=false;horizontalRun=0.0;horizontalEstablished=false;previousRawSpeed=0.0;commandTurn=null;cornerTravel=0.0;linearConfirm=null;linearTarget=null;linearTargetResolved=false;linearHistory.clear();linearDirection=0;scrollSamples=0
     }
     fun close() {
         isOpen=false;down=false;locked=false;velocity=0.0;mode=GestureMode.CLOSED;edgeOffset=0.0;flight=null
@@ -104,6 +108,31 @@ class WheelEngine(var config: WheelConfig = WheelConfig()) {
         if(activated && !fromArc)angular.reset(established=true)
         mode=if(fromArc) GestureMode.ARC_DRAG else GestureMode.READY
     }
+    private fun turnSelection(p:Point,time:Long,direction:Int):Int?{
+        val path=linearHistory.toList()+Mark(time,p,selected)
+        if(path.size<4)return null
+        // Identify the onset of sustained vertical velocity, not the oldest
+        // point that can fit a diagonal chord. A horizontal stroke may have
+        // natural slight y drift; do not rewind legitimate prior detents.
+        fun vy(i:Int):Double{
+            val a=path[i];val b=path[i+1]
+            return (b.point.y-a.point.y)*direction*1000.0/max(1L,b.time-a.time)
+        }
+        for(i in 1 until path.lastIndex-1){
+            val a=path[i];val b=path[i+1]
+            val dy=(b.point.y-a.point.y)*direction
+            val dx=abs(b.point.x-a.point.x)
+            val rate=vy(i);val prior=vy(i-1)
+            if(rate<30.0||dy<dx*.21||prior>min(38.0,rate*.62))continue
+            if(vy(i+1)<15.0)continue
+            val endY=(p.y-a.point.y)*direction
+            val endX=abs(p.x-a.point.x)
+            if(endY<2.5||endX>endY*1.15+1.0)continue
+            return a.index
+        }
+        return null
+    }
+
     private fun radius(p: Point) = directTrack?.radiusAt(p) ?: hypot(p.x-inputOrigin.x,p.y-inputOrigin.y)
     private fun theta(p: Point) = directTrack?.angle(p) ?: atan2(p.y-inputOrigin.y,p.x-inputOrigin.x)
     private fun lastIndex()=(count-1).coerceAtLeast(0)
@@ -140,17 +169,19 @@ class WheelEngine(var config: WheelConfig = WheelConfig()) {
         if(elapsed>=85L){
             vertical.reset();angular.reset();orbit.pause(old);gain.reset();releaseVelocity.reset();velocity=0.0
             mode=if(arcDrag)GestureMode.ARC_DRAG else GestureMode.READY
-            horizontalRun=0.0;horizontalEstablished=false;previousRawSpeed=0.0;commandTurn=null;cornerTravel=0.0;linearConfirm=null
+            horizontalRun=0.0;horizontalEstablished=false;previousRawSpeed=0.0;commandTurn=null;cornerTravel=0.0;linearConfirm=null;linearTarget=null;linearTargetResolved=false;linearHistory.clear()
         }
         // A sustained horizontal micro stroke followed by an abrupt vertical
         // departure is a command, not a rounded turn around the thumb.
         if(!arcDrag&&!orbit.active){
+            linearHistory.addLast(Mark(timeMs-elapsed,old,selected))
+            while(linearHistory.size>1&&linearHistory.first().time<timeMs-80L)linearHistory.removeFirst()
             val ax=abs(dx);val ay=abs(dy)
             val start=linearConfirm
             if(start!=null){
                 val v=(p.y-start.y)*linearDirection
                 if(v< -4.0||abs(p.x-start.x)>max(12.0,v*.55+5.0)){
-                    linearConfirm=null;horizontalRun=0.0;cornerTravel=0.0
+                    linearConfirm=null;linearTarget=null;linearTargetResolved=false;horizontalRun=0.0;cornerTravel=0.0
                 }
             }
             if(linearConfirm==null){
@@ -161,12 +192,24 @@ class WheelEngine(var config: WheelConfig = WheelConfig()) {
                 }else if(ay>=ax*1.3){
                     if(horizontalRun>=16.0&&cornerTravel<=7.0&&mode!=GestureMode.ROTATION){
                         linearConfirm=old;linearDirection=if(dy<0)-1 else 1
+                        // Fit the start of the vertical turn retrospectively,
+                        // before tiny lateral tremor crosses detent hysteresis.
+                        // Look back only a short interval and only inside a
+                        // positively identified horizontal-to-vertical change.
+                        linearTarget=turnSelection(p,timeMs,linearDirection)
+                        linearTargetResolved=linearTarget!=null
+                        if(!linearTargetResolved)linearTarget=selected
                     }
                     horizontalRun=0.0;cornerTravel=0.0
                 }else{
                     cornerTravel+=hypot(dx,dy)
                     if(cornerTravel>7.0)horizontalRun=0.0
                 }
+            }
+        }
+        if(linearConfirm!=null&&!linearTargetResolved&&intentProgress<.40){
+            turnSelection(p,timeMs,linearDirection)?.let{
+                linearTarget=it;linearTargetResolved=true
             }
         }
         val physicalSpeed=hypot(dx,dy)/dt
@@ -180,7 +223,7 @@ class WheelEngine(var config: WheelConfig = WheelConfig()) {
         // Vertical and rotary evidence run in parallel on the raw path, before
         // transport is applied, so a change of mind never waits for a mode switch.
         val tentative=if(!orbit.active||arcDrag)vertical.update(old,p,r0,r1,selected,config,mode==GestureMode.ROTATION,
-                !arcDrag && radius(touchStart)>18.0 && linearConfirm==null,linearConfirm!=null||arcDrag,strictRail=arcDrag||(horizontalEstablished&&linearConfirm==null))
+                !arcDrag && radius(touchStart)>18.0 && linearConfirm==null,linearConfirm!=null||arcDrag,strictRail=arcDrag||(horizontalEstablished&&linearConfirm==null),turnTarget=linearTarget)
             else VerticalIntent.Decision()
         val o=if(!arcDrag)orbit.update(old,p,selected,config,!tentative.suppressScroll,linearConfirm!=null) else null
         val decision=if(o?.active==true){
@@ -222,7 +265,7 @@ class WheelEngine(var config: WheelConfig = WheelConfig()) {
             // A tentative arc must not rewind the entire icon strip to an
             // earlier detent. Only a strongly evidenced confirmation may
             // align the preview, with bounded display correction.
-            if(intentProgress>=.46)o?.previewTarget?.let { target->
+            if(intentProgress>=.46)(o?.previewTarget?:linearTarget)?.let { target->
                 if(intentProgress>=.83)setPosition(target.toDouble())
                 else setPosition(position+(target-position)*(1-exp(-dt/.032)))
             }
@@ -237,7 +280,7 @@ class WheelEngine(var config: WheelConfig = WheelConfig()) {
             railDelta(effectiveOld,p,dt)
         }else if(o?.active==true){
             mode=if(o.linear)GestureMode.MICRO else GestureMode.ROTATION
-            -o.distance/config.step*(if(o.linear)1.0 else config.rotationGain)*gain.thumb(o.distance,dt,config.acceleration)
+            -o.distance/config.step*(if(o.linear)1.0 else config.rotationGain)*gain.thumb(-o.distance,dt,config.acceleration)
         }else{
             val polarWeight=angular.blend(radius(effectiveOld),r1,ad,config.deadZone,dt)
             val weight=if(o?.linear==true || horizontalEstablished && abs(deltaX)>abs(dy)*1.1 && !orbit.active)0.0 else polarWeight
@@ -258,15 +301,15 @@ class WheelEngine(var config: WheelConfig = WheelConfig()) {
      * sample skip dozens of icons. Smooth saturation, scaled by elapsed time. */
     private fun boundedTransport(delta:Double,dt:Double):Double{
         val speed=abs(delta)/max(dt,.001)
-        if(speed<=65.0)return delta
-        val limited=65.0+45.0*(1-exp(-(speed-65.0)/45.0))
+        if(speed<=300.0)return delta
+        val limited=300.0+150.0*(1-exp(-(speed-300.0)/150.0))
         return sign(delta)*limited*dt
     }
 
     private fun railDelta(old:Point,p:Point,dt:Double):Double {
         val track=directTrack?:return 0.0
         val ad=track.horizontalAngle(p)-track.horizontalAngle(old)
-        return -ad/track.stepRadians*gain.direct(ad*track.radius,dt,config.acceleration)
+        return -ad/track.stepRadians*gain.direct(-ad*track.radius,dt,config.acceleration)
     }
     /** The final point of a horizontal flick can arrive with ACTION_UP rather
      * than MOVE. Include it in transport and speed, but never route it through
@@ -285,13 +328,13 @@ class WheelEngine(var config: WheelConfig = WheelConfig()) {
             }
             GestureMode.MICRO -> {
                 if(abs(dx)<abs(dy)*1.3)return
-                -dx/config.step*gain.thumb(dx,dt,config.acceleration)
+                -dx/config.step*gain.thumb(-dx,dt,config.acceleration)
             }
             GestureMode.ROTATION -> {
                 if(len>40.0||elapsed>30)return
                 val o=orbit.update(last,p,selected,config,false,false)
                 if(!o.active||o.hold||o.confirm!=null)return
-                -o.distance/config.step*(if(o.linear)1.0 else config.rotationGain)*gain.thumb(o.distance,dt,config.acceleration)
+                -o.distance/config.step*(if(o.linear)1.0 else config.rotationGain)*gain.thumb(-o.distance,dt,config.acceleration)
             }
             else -> return
         }

@@ -78,7 +78,11 @@ internal class ThumbOrbit {
                 // loose straight-chord fit. Advance into the fitted corridor by
                 // roughly three spatial samples to avoid selecting the prior detent.
                 val inset=min(18.0,chord*.38)
-                return selections.drop(i).firstOrNull{it.distance-a.distance>=inset}?.index?:a.index
+                val pick=selections.drop(i).firstOrNull{it.distance-a.distance>=inset}?.index?:a.index
+                // A tangent with no observed reversal is intrinsically
+                // ambiguous. Do not rewind several detents to a speculative
+                // pre-turn point: pin a nearby visible choice instead.
+                return if(knownLoop)pick.coerceIn(fallback-2,fallback+2) else pick
             }
         }
         return fallback
@@ -422,7 +426,8 @@ internal class ThumbOrbit {
         val orbitDistance=winding*len*(.88+.12*fraction)*reversalBraking
         // Fade spatial evidence continuously. Above the noise floor an
         // opposing one-frame fit must not reverse the displayed transport.
-        val tangentDistance=if(t*winding<0&&coherence>.25)0.0 else t
+        val tangentDistance=if(coherence<.12&&len<1.5)t*.10
+            else if(t*winding<0)0.0 else t
         val distance=(tangentDistance*(1-coherence)+orbitDistance*coherence)*soften
         return Motion(true,distance)
     }
@@ -450,7 +455,7 @@ internal class ScrollGain {
         val old=speed
         val tau=if(v>old).020 else .032
         fun at(t:Double)=v+(old-v)*exp(-t/tau)
-        val strength=(acceleration/.38).coerceIn(0.0,2.0)
+        val strength=(if(acceleration<=.38)acceleration/.38 else 1.0+.49*(acceleration-.38)/.82).coerceIn(0.0,1.49)
         // Physically direct rail retains one-to-one slow movement; a thumb
         // control has a shorter base pitch and reaches acceleration earlier.
         val start=if(rail)205.0 else 95.0
