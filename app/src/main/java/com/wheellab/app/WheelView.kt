@@ -1,5 +1,6 @@
 package com.wheellab.app
 
+import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.*
 import android.os.Handler
@@ -21,10 +22,6 @@ class WheelView(context: Context, config: WheelConfig, x:Float, y:Float,
     private val engine=WheelEngine(config)
     private val gate=PressGate()
     private val pen=Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-    private val monochrome=ColorMatrixColorFilter(ColorMatrix().apply{
-        setSaturation(0f)
-        postConcat(ColorMatrix().apply{setScale(.84f,.84f,.84f,1f)})
-    })
     private val handler=Handler(Looper.getMainLooper())
     private var snapshot:List<WheelItem> = emptyList()
     private var activePointer=-1
@@ -36,6 +33,10 @@ class WheelView(context: Context, config: WheelConfig, x:Float, y:Float,
     private var frameTime=0L
     private var openStarted=0L
     private var closeStarted=0L
+    private var enteringInterruptedAt=-1L
+    private var enteringInterruptedOffset=0.0
+    private var closingInitialOffset=0.0
+    private var closingInitialAlpha=1.0
     private var closingPosition=0.0
     private var closingSelected=0
     private var closingItems:List<WheelItem> = emptyList()
@@ -43,14 +44,44 @@ class WheelView(context: Context, config: WheelConfig, x:Float, y:Float,
     private val reflectedLight=Paint(Paint.ANTI_ALIAS_FLAG)
     private val normalFace=Typeface.create("sans-serif",Typeface.NORMAL)
     private val mediumFace=Typeface.create("sans-serif-medium",Typeface.NORMAL)
-    private var lastLightX=Float.NaN;private var lastLightY=Float.NaN
-    private var lightShader:Shader?=null
-    private fun softLight(x:Float,y:Float):Shader{
-        if(lastLightX!=x||lastLightY!=y||lightShader==null){
-            lastLightX=x;lastLightY=y
-            lightShader=RadialGradient(x,y,88f,intArrayOf(0x0E000000,0x04000000,0x00000000),floatArrayOf(0f,.45f,1f),Shader.TileMode.CLAMP)
+    private var trackCache:RingTrack?=null
+    private var trackAnchorY=Double.NaN
+    private val maskPaint=Paint(Paint.ANTI_ALIAS_FLAG).apply{
+        xfermode=PorterDuffXfermode(PorterDuff.Mode.DST_IN)
+    }
+    private var maskKey:Pair<Float,Float>?=null
+    private fun motionEnabled()=ValueAnimator.areAnimatorsEnabled()
+    private fun ringTrack():RingTrack{
+        val finger=center()
+        val w=(width/d).toDouble().coerceAtLeast(1.0)
+        val h=(height/d).toDouble().coerceAtLeast(1.0)
+        val previous=trackCache
+        if(previous!=null&&previous.viewportWidth==w&&previous.viewportHeight==h&&trackAnchorY==finger.y)return previous
+        trackAnchorY=finger.y
+        return RingTrack.layout(w,h,finger,engine.config).also{trackCache=it}
+    }
+    private fun applyEdgeMask(c:Canvas,track:RingTrack,y1:Float,y2:Float){
+        val w=track.viewportWidth.toFloat();val fade=track.fadeWidth.toFloat().coerceAtMost(w*.49f)
+        val key=w to fade
+        if(maskKey!=key){
+            maskKey=key
+            maskPaint.shader=LinearGradient(0f,0f,w,0f,
+                intArrayOf(Color.TRANSPARENT,Color.BLACK,Color.BLACK,Color.TRANSPARENT),
+                floatArrayOf(0f,fade/w,1f-fade/w,1f),Shader.TileMode.CLAMP)
         }
-        return lightShader!!
+        c.drawRect(0f,y1,w,y2,maskPaint)
+    }
+    private fun entryFrame(now:Long):RingMotion.Frame{
+        val frame=RingMotion.entering(now-openStarted,motionEnabled())
+        if(enteringInterruptedAt<0L||!motionEnabled())return frame
+        val t=((now-enteringInterruptedAt)/70.0).coerceIn(0.0,1.0)
+        return frame.copy(offset=enteringInterruptedOffset*(1-t)*(1-t),running=frame.running||t<1.0)
+    }
+    private fun interruptEntry(){
+        if(enteringInterruptedAt>=0L)return
+        val now=android.os.SystemClock.uptimeMillis()
+        val f=entryFrame(now)
+        if(f.running){enteringInterruptedAt=now;enteringInterruptedOffset=f.offset}
     }
     private var calibrating=false
     private var calibrationPointer=-1
@@ -76,7 +107,8 @@ class WheelView(context: Context, config: WheelConfig, x:Float, y:Float,
             if(!engine.isOpen){Toast.makeText(context,"没有可启动应用",Toast.LENGTH_SHORT).show();return@Runnable}
             engine.begin(lastPoint,android.os.SystemClock.uptimeMillis())
             openStarted=android.os.SystemClock.uptimeMillis()
-            clickHaptic()
+            enteringInterruptedAt=-1L;enteringInterruptedOffset=0.0
+            if(engine.config.haptics){performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);lastHaptic=openStarted}
             onStatus("波轮 · ${snapshot.size} 项")
             invalidate()
         }
@@ -86,7 +118,7 @@ class WheelView(context: Context, config: WheelConfig, x:Float, y:Float,
     private fun center()=Point(width/d*cxFrac.toDouble(),height/d*cyFrac.toDouble())
     private fun point(e:MotionEvent,index:Int=0)=Point(e.getX(index)/d.toDouble(),e.getY(index)/d.toDouble())
     private fun isNear(p:Point,q:Point,limit:Double)=hypot(p.x-q.x,p.y-q.y)<=limit
-    fun configure(config:WheelConfig,x:Float,y:Float){closeWheel();engine.config=config;cxFrac=x;cyFrac=y;invalidate()}
+    fun configure(config:WheelConfig,x:Float,y:Float){closeWheel();engine.config=config;cxFrac=x;cyFrac=y;trackCache=null;invalidate()}
     fun isExpanded()=engine.isOpen
     fun isCalibrating()=calibrating
     fun startCalibration(){
@@ -114,8 +146,10 @@ class WheelView(context: Context, config: WheelConfig, x:Float, y:Float,
         return true
     }
     fun closeWheel(animate:Boolean=false){
-        if(animate && engine.isOpen){
+        if(animate && engine.isOpen && motionEnabled()){
             closeStarted=android.os.SystemClock.uptimeMillis()
+            val current=entryFrame(closeStarted)
+            closingInitialOffset=current.offset;closingInitialAlpha=current.alpha
             closingPosition=engine.position;closingSelected=engine.selected;closingItems=snapshot
         }else{closingItems=emptyList();closeStarted=0L}
         handler.removeCallbacks(hold);removeCallbacks(frame);engine.close();gate.cancel()
@@ -129,13 +163,19 @@ class WheelView(context: Context, config: WheelConfig, x:Float, y:Float,
     fun resumeSettling(){if(engine.isOpen&&!calibrating)animateSettle()}
     private fun clickHaptic(){
         val now=android.os.SystemClock.uptimeMillis()
-        if(!engine.config.haptics || now-lastHaptic<17L)return
+        if(!engine.config.haptics || now-lastHaptic<32L)return
+        val frequent=now-lastHaptic<80L
         lastHaptic=now
         performHapticFeedback(
-            if(android.os.Build.VERSION.SDK_INT>=34)HapticFeedbackConstants.SEGMENT_TICK
+            if(android.os.Build.VERSION.SDK_INT>=34)
+                if(frequent)HapticFeedbackConstants.SEGMENT_FREQUENT_TICK else HapticFeedbackConstants.SEGMENT_TICK
             else HapticFeedbackConstants.CLOCK_TICK)
     }
-    private fun animateSettle(){removeCallbacks(frame);frameTime=android.os.SystemClock.uptimeMillis();postOnAnimation(frame)}
+    private fun animateSettle(){
+        removeCallbacks(frame)
+        if(!motionEnabled()){engine.settleImmediately();invalidate();return}
+        frameTime=android.os.SystemClock.uptimeMillis();postOnAnimation(frame)
+    }
     override fun onTouchEvent(e:MotionEvent):Boolean{
         if(calibrating)return calibrationTouch(e)
         when(e.actionMasked){
@@ -145,7 +185,13 @@ class WheelView(context: Context, config: WheelConfig, x:Float, y:Float,
                 openOnDown=engine.isOpen;allowHold=isNear(p,center(),29.0)
                 if(allowHold) {gate.down(p,e.eventTime);if(!openOnDown)handler.postDelayed(hold,260)}
                 else gate.cancel()
-                if(openOnDown)engine.begin(p,e.eventTime,fromArc=!allowHold)
+                if(openOnDown){
+                    val track=ringTrack()
+                    if(allowHold||track.contains(p)){
+                        interruptEntry()
+                        engine.begin(p,e.eventTime,fromArc=!allowHold,track=track)
+                    }
+                }
                 invalidate();return true
             }
             MotionEvent.ACTION_POINTER_DOWN,MotionEvent.ACTION_POINTER_UP,MotionEvent.ACTION_CANCEL -> {
@@ -174,10 +220,12 @@ class WheelView(context: Context, config: WheelConfig, x:Float, y:Float,
         return true
     }
     private fun consumeMove(p:Point,t:Long):Boolean{
+        val moved=isNear(p,lastPoint,.30).not()
         lastPoint=p
         if(allowHold){gate.move(p);if(!engine.isOpen&&!isNear(p,downPoint,12.0)){allowHold=false;handler.removeCallbacks(hold)}}
         if(engine.config.trace){trace.add(p);if(trace.size>240)trace.removeAt(0)}
         if(engine.isOpen){
+            if(moved)interruptEntry()
             val old=engine.selected
             val result=engine.move(p,t)
             if(old!=engine.selected)clickHaptic()
@@ -219,7 +267,8 @@ class WheelView(context: Context, config: WheelConfig, x:Float, y:Float,
             c.text("${"%.0f".format(cxFrac*100)}% · ${"%.0f".format(cyFrac*100)}%",x.coerceIn(62f,w-62f),min(y+48f,h-12f),11f,soft)
             c.restore();return
         }
-        val closing=!engine.isOpen&&closingItems.isNotEmpty()&&now-closeStarted<170L
+        val closingFrame=RingMotion.exiting(now-closeStarted,motionEnabled())
+        val closing=!engine.isOpen&&closingItems.isNotEmpty()&&closingFrame.running
         if(!closing&&!engine.isOpen){
             if(closingItems.isNotEmpty()) closingItems=emptyList()
             // Almost invisible at rest: this is a simulated contact, not a knob.
@@ -233,60 +282,63 @@ class WheelView(context: Context, config: WheelConfig, x:Float, y:Float,
             val list=if(closing)closingItems else snapshot
             val position=if(closing)closingPosition else engine.position
             val selected=if(closing)closingSelected else engine.selected
-            val raw=if(closing) (1f-(now-closeStarted)/170f).coerceIn(0f,1f)
-                else ((now-openStarted)/170f).coerceIn(0f,1f)
-            val ease=if(closing)raw*raw else 1f-(1f-raw).pow(3)
-            val r=engine.config.radius.toFloat()*(.96f+.04f*ease)
-            val angle=engine.config.arcDegrees.toFloat()
-            // A single localized material highlight, no dial plate, rings or ticks.
-            reflectedLight.shader=softLight(x,y-r)
-            reflectedLight.alpha=(ease*255).roundToInt().coerceIn(0,255)
-            c.drawCircle(x,y-r,88f,reflectedLight)
-            reflectedLight.shader=null;reflectedLight.alpha=255
-            pen.color=Color.rgb(218,218,216);pen.alpha=(ease*165).toInt()
-            pen.style=Paint.Style.STROKE;pen.strokeWidth=.9f;pen.strokeCap=Paint.Cap.ROUND
-            val gap=angle/4f
-            val arcStart=max(-2f,-position.toFloat())
-            val arcEnd=min(2f,(list.lastIndex-position).toFloat())
-            if(arcEnd>arcStart)c.drawArc(RectF(x-r,y-r,x+r,y+r),-90f+arcStart*gap,(arcEnd-arcStart)*gap,false,pen)
-            pen.alpha=255
-            val lo=max(0,floor(position-2.25).toInt());val hi=min(list.lastIndex,ceil(position+2.25).toInt())
-            val visible=(lo..hi).filter{abs(it-position)<=2.22}.sortedByDescending{abs(it-position)}
-            for(i in visible){
-                val offset=(i-position).toFloat();val distance=abs(offset)
-                val a=Math.toRadians((-90f+offset*gap).toDouble())
-                val px=x+r*cos(a).toFloat();val py=y+r*sin(a).toFloat()
-                val scale=(1f-.12f*distance).coerceIn(.73f,1f)
-                val edge=(1f-((distance-1.78f)/.60f).coerceIn(0f,1f))
-                val clarity=if(i==selected)1f else (.83f-.065f*distance).coerceAtLeast(.45f)
-                val opacity=(clarity*edge*ease*255).toInt().coerceIn(0,255)
-                val bm=list[i].app.icon
-                val sz=48f*scale
-                if(bm!=null){
-                    pen.style=Paint.Style.FILL;pen.alpha=opacity;pen.colorFilter=monochrome
-                    c.drawBitmap(bm,null,RectF(px-sz/2,py-sz/2,px+sz/2,py+sz/2),pen)
-                    pen.colorFilter=null;pen.alpha=255
-                }else c.text(list[i].app.name.take(1),px,py+5,17f,
-                    Color.argb(opacity,29,29,29),true)
+            val track=ringTrack()
+            val motion=if(closing) closingFrame.copy(
+                offset=closingInitialOffset+closingFrame.offset,alpha=closingInitialAlpha*closingFrame.alpha)
+                else entryFrame(now)
+            val apex=track.apex
+            val trackX=apex.x.toFloat();val trackY=apex.y.toFloat()
+            val sz=track.iconSize.toFloat()
+            val layerTop=track.layerTop.toFloat().coerceAtLeast(0f)
+            val layerBottom=track.layerBottom.toFloat().coerceAtMost(h)
+            val visualPosition=position-motion.offset
+            // A narrow compositing layer only for the belt, not a full-screen blur/overlay.
+            if(layerBottom>layerTop){
+                val layer=c.saveLayer(0f,layerTop,w,layerBottom,null)
+                val range=track.visibleSlots
+                val lo=max(0,ceil(visualPosition-range).toInt())
+                val hi=min(list.lastIndex,floor(visualPosition+range).toInt())
+                for(i in lo..hi){
+                    val offset=i-visualPosition
+                    val slot=track.slot(offset)
+                    val px=slot.center.x.toFloat();val py=slot.center.y.toFloat()
+                    // No perspective shrink: icons are equally sized objects mounted on one real ring.
+                    val focus=(1-abs(offset)).coerceIn(0.0,1.0)
+                    val weight=.88+.12*focus
+                    val opacity=(weight*motion.alpha*255).roundToInt().coerceIn(0,255)
+                    val save=c.save()
+                    c.rotate(slot.tiltDegrees.toFloat(),px,py)
+                    val bm=list[i].app.icon
+                    if(bm!=null){
+                        pen.style=Paint.Style.FILL;pen.color=Color.WHITE;pen.alpha=opacity
+                        pen.colorFilter=null
+                        c.drawBitmap(bm,null,RectF(px-sz/2,py-sz/2,px+sz/2,py+sz/2),pen)
+                        pen.alpha=255
+                    }else c.text(list[i].app.name.take(1),px,py+sz*.12f,sz*.40f,
+                        Color.argb(opacity,29,29,29),true)
+                    c.restoreToCount(save)
+                }
+                applyEdgeMask(c,track,layerTop,layerBottom)
+                c.restoreToCount(layer)
             }
-            // A fixed focal position, indicated only with a tiny marker and aligned text.
-            c.circle(x,y-r-32f,1.75f,Color.argb((ease*235).toInt(),29,29,29))
+            // A quiet stationary focal label. Its position does not rotate or follow the finger.
             list.getOrNull(selected)?.let { chosen ->
-                val labelX=x.coerceIn(min(105f,w/2),max(w-105f,w/2))
-                val labelY=(y-r-44f).coerceAtLeast(35f)
-                val maxLabelWidth=(min(labelX,w-labelX)*2f-16f).coerceAtLeast(32f)
-                pen.typeface=mediumFace;pen.textSize=17f
+                val labelY=(trackY-sz/2-15f).coerceAtLeast(30f)
+                val font=android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,16f,resources.displayMetrics)/d
+                val metaFont=android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,12f,resources.displayMetrics)/d
+                val maxLabelWidth=(w-48f).coerceAtLeast(32f)
+                pen.typeface=mediumFace;pen.textSize=font
                 var label=chosen.app.name
                 if(pen.measureText(label)>maxLabelWidth){
                     while(label.length>1&&pen.measureText(label+"…")>maxLabelWidth)label=label.dropLast(1)
                     label+="…"
                 }
-                c.text(label,labelX,labelY,17f,Color.argb((ease*255).toInt(),29,29,29),true)
+                c.text(label,trackX,labelY,font,Color.argb((motion.alpha*255).roundToInt(),29,29,29),true)
                 val type=when{chosen.source->"模拟消息来源";chosen.pinned->"固定应用";else->""}
                 val positionLabel=if(type.isEmpty())"${selected+1} / ${list.size}" else "$type · ${selected+1} / ${list.size}"
-                c.text(positionLabel,labelX,labelY-24f,11f,Color.argb((ease*200).toInt(),105,105,103))
+                c.text(positionLabel,trackX,labelY-font-6f,metaFont,Color.argb((motion.alpha*255).roundToInt(),96,96,94))
             }
-            if(raw<1f && !closing || closing)postInvalidateOnAnimation()
+            if(motion.running)postInvalidateOnAnimation()
         }
         if(engine.config.trace){
             pen.color=Color.rgb(130,130,130);pen.style=Paint.Style.STROKE;pen.strokeWidth=1.4f

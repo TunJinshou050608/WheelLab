@@ -10,6 +10,8 @@ import android.view.MotionEvent
 import android.view.View
 import android.widget.TextView
 import com.wheellab.gesture.searchKeys
+import com.wheellab.gesture.RingTrack
+import com.wheellab.gesture.WheelEngine
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -97,8 +99,10 @@ class VisualQaTest {
         assertEquals(screen.top+screen.height()*(1555f/2048f),location[1]+y,1.0f)
         var down=SystemClock.uptimeMillis()
         touch(view,MotionEvent.ACTION_DOWN,x,y,down)
-        advance(400)
+        advance(300)
         assertTrue("actual hold opens wheel",view.isExpanded())
+        snapshot(root,"07-entry-in-progress",w,h)
+        advance(100)
         touch(view,MotionEvent.ACTION_UP,x,y,down);advance(500)
         assertTrue(view.isExpanded())
         snapshot(root,"02-expanded-first",w,h)
@@ -107,7 +111,23 @@ class VisualQaTest {
         touch(view,MotionEvent.ACTION_UP,x-156f,y,down);advance(800)
         assertTrue(view.isExpanded())
         snapshot(root,"03-expanded-scrolled",w,h)
-        view.closeWheel()
+        val track=field<RingTrack>(view,"trackCache")
+        val engine=field<WheelEngine>(view,"engine")
+        assertTrue("visual track center is below canvas",track.origin.y>view.height/view.resources.displayMetrics.density)
+        val density=view.resources.displayMetrics.density
+        val before=engine.position
+        down=SystemClock.uptimeMillis()
+        touch(view,MotionEvent.ACTION_DOWN,(track.apex.x*density).toFloat(),(track.apex.y*density).toFloat(),down)
+        // Reverse by one exact visual slot, without thumb gearing.
+        for(i in 1..20){advance(15);val p=track.slot(i/20.0).center
+            touch(view,MotionEvent.ACTION_MOVE,(p.x*density).toFloat(),(p.y*density).toFloat(),down)}
+        assertEquals(before-1.0,engine.position,.035)
+        touch(view,MotionEvent.ACTION_UP,(track.slot(1.0).center.x*density).toFloat(),(track.slot(1.0).center.y*density).toFloat(),down)
+        advance(800);assertTrue(view.isExpanded())
+        snapshot(root,"08-direct-track-regrab",w,h)
+        // Actual closing anim should not launch or leave stale visuals.
+        view.closeWheel(true);advance(50);snapshot(root,"09-exit-in-progress",w,h)
+        advance(300);assertFalse(view.isExpanded())
         view.startCalibration();snapshot(root,"04-calibration",w,h);view.stopCalibration()
         // Actual activity settings UI, not a separate mock.
         field<TextView>(activity,"debugButton").performClick();advance(500)

@@ -5,7 +5,6 @@ import kotlin.math.*
 data class Point(val x: Double, val y: Double)
 data class WheelConfig(
     val radius: Double = 116.0,
-    val arcDegrees: Double = 132.0,
     val deadZone: Double = 5.0,
     val step: Double = 18.0,
     val rotationGain: Double = 1.0,
@@ -15,7 +14,11 @@ data class WheelConfig(
     val swipeDistance: Double = 47.0,
     val haptics: Boolean = true,
     val reverse: Boolean = false,
-    val trace: Boolean = false
+    val trace: Boolean = false,
+    val ringRadiusRatio: Double = .90,
+    val ringLiftDp: Double = 116.0,
+    val ringIconDp: Double = 56.0,
+    val ringGapDp: Double = 16.0
 )
 
 internal fun wrapAngle(delta: Double): Double = atan2(sin(delta),cos(delta))
@@ -38,6 +41,7 @@ class WheelEngine(var config: WheelConfig = WheelConfig()) {
     private var lastTime = 0L
     private var down = false
     private var arcDrag = false
+    private var directTrack: RingTrack? = null
     private var locked = false
     private var velocity = 0.0
     private var motionAccum = 0.0
@@ -59,14 +63,14 @@ class WheelEngine(var config: WheelConfig = WheelConfig()) {
         clearVertical()
     }
     fun close() {isOpen=false; down=false; locked=false; velocity=0.0; mode=GestureMode.CLOSED; clearVertical()}
-    fun begin(p: Point, timeMs: Long, fromArc: Boolean = false) {
+    fun begin(p: Point, timeMs: Long, fromArc: Boolean = false, track: RingTrack? = null) {
         if (!isOpen || locked) return
-        last=p; lastTime=timeMs; down=true; arcDrag=fromArc
+        last=p; lastTime=timeMs; down=true; arcDrag=fromArc; directTrack=if(fromArc)track else null
         velocity=0.0; motionAccum=0.0; clearVertical()
         mode=if(fromArc) GestureMode.ARC_DRAG else GestureMode.READY
     }
-    private fun radius(p: Point) = hypot(p.x-origin.x,p.y-origin.y)
-    private fun theta(p: Point) = atan2(p.y-origin.y,p.x-origin.x)
+    private fun radius(p: Point) = directTrack?.radiusAt(p) ?: hypot(p.x-origin.x,p.y-origin.y)
+    private fun theta(p: Point) = directTrack?.angle(p) ?: atan2(p.y-origin.y,p.x-origin.x)
     private fun clearVertical() { vStart=null; vSign=0.0; vPathX=0.0; vPathY=0.0; vRadiusMin=0.0; vRadiusMax=0.0 }
     private fun setPosition(value: Double) {
         position=value.coerceIn(0.0, (count-1).coerceAtLeast(0).toDouble())
@@ -110,14 +114,19 @@ class WheelEngine(var config: WheelConfig = WheelConfig()) {
             }
         } else if(abs(dx)>0.45 || abs(dy)>0.65) clearVertical()
 
-        if(motionAccum<config.deadZone) return Outcome.None
+        if(motionAccum<config.deadZone && directTrack==null) return Outcome.None
         val rotationFloor=max(18.0,config.deadZone*3.0)
         val tangent=abs(ad)*(r0+r1)/2
         // Blend across the transition; no angle reset or accumulated delta jump.
         // In an arc re-grab, horizontal displacement maps naturally to item motion.
         val rotation= r0>rotationFloor && r1>rotationFloor &&
             tangent>abs(r1-r0)*0.75 && abs(ad)>0.001
-        var change=if(rotation) {
+        var change=if(directTrack!=null) {
+            // A physical grab of the visible belt follows its true angular displacement.
+            // Neither the tiny thumb-motion gearing nor acceleration applies here.
+            mode=GestureMode.ARC_DRAG
+            if(vertical && tangent<abs(r1-r0)*.75) 0.0 else -ad/directTrack!!.stepRadians
+        } else if(rotation) {
             mode=GestureMode.ROTATION
             val angularSpeed=abs(ad)/dt
             val multiplier=1.0+config.acceleration*(angularSpeed/7.0).coerceIn(0.0,2.0)
@@ -127,7 +136,7 @@ class WheelEngine(var config: WheelConfig = WheelConfig()) {
             -dx/config.step
         }
         // A radial swipe should not scroll the list while being recognized.
-        if(vertical && !rotation) { mode=GestureMode.VERTICAL; change=0.0 }
+        if(vertical && !rotation && directTrack==null) { mode=GestureMode.VERTICAL; change=0.0 }
         val prior=position
         setPosition(position+change)
         val actual=(position-prior)/dt
@@ -165,6 +174,9 @@ class WheelEngine(var config: WheelConfig = WheelConfig()) {
             return true
         }
         return false
+    }
+    fun settleImmediately() {
+        if(isOpen && !down && !locked){position=selected.toDouble();velocity=0.0;mode=GestureMode.READY}
     }
     fun unlockAfterFailure() { if(isOpen){locked=false;mode=GestureMode.READY} }
 }

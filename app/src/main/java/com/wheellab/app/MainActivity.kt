@@ -131,9 +131,14 @@ class MainActivity : Activity() {
         pinned=pref.getString("pins","")!!.split("|").filter{it.isNotBlank()}.take(4)
         source=pref.getString("source",null)
         fun n(k:String,x:Double)=pref.getFloat(k,x.toFloat()).toDouble()
-        cfg=WheelConfig(n("radius",116.0),n("arc",132.0),n("dead",5.0),n("step",18.0),
-            n("gain",1.0),n("accel",.38),n("damping",5.8),n("snap",17.0),n("swipe",47.0),
-            pref.getBoolean("haptic",true),pref.getBoolean("reverse",false),pref.getBoolean("trace",false))
+        cfg=WheelConfig(radius=n("radius",116.0),deadZone=n("dead",5.0),step=n("step",18.0),
+            rotationGain=n("gain",1.0),acceleration=n("accel",.38),damping=n("damping",5.8),
+            snap=n("snap",17.0),swipeDistance=n("swipe",47.0),
+            haptics=pref.getBoolean("haptic",true),reverse=pref.getBoolean("reverse",false),trace=pref.getBoolean("trace",false),
+            ringRadiusRatio=n("ring_radius",.90).coerceIn(.75,1.30),
+            ringLiftDp=n("ring_lift",116.0).coerceIn(92.0,150.0),
+            ringIconDp=n("ring_icon",56.0).coerceIn(48.0,64.0),
+            ringGapDp=n("ring_gap",16.0).coerceIn(10.0,28.0))
     }
     private fun persist(reconfigure:Boolean=true){
         val b=pref.edit().putBoolean("center_custom",centerCustomized)
@@ -141,7 +146,8 @@ class MainActivity : Activity() {
             .putBoolean("haptic",cfg.haptics).putBoolean("reverse",cfg.reverse).putBoolean("trace",cfg.trace)
         if(centerCustomized) b.putFloat("cx",centerX).putFloat("cy",centerY)
         else b.remove("cx").remove("cy")
-        val ns=mapOf("radius" to cfg.radius,"arc" to cfg.arcDegrees,"dead" to cfg.deadZone,"step" to cfg.step,
+        val ns=mapOf("radius" to cfg.radius,"ring_radius" to cfg.ringRadiusRatio,"ring_lift" to cfg.ringLiftDp,
+            "ring_icon" to cfg.ringIconDp,"ring_gap" to cfg.ringGapDp,"dead" to cfg.deadZone,"step" to cfg.step,
             "gain" to cfg.rotationGain,"accel" to cfg.acceleration,"damping" to cfg.damping,
             "snap" to cfg.snap,"swipe" to cfg.swipeDistance)
         ns.forEach{(k,v)->b.putFloat(k,v.toFloat())};b.apply()
@@ -288,15 +294,18 @@ class MainActivity : Activity() {
         fun check(label:String,value:Boolean,cb:(Boolean)->Unit){content.addView(CheckBox(this).apply{text=label;isChecked=value;setOnCheckedChangeListener{_,v->cb(v);persist()}})}
         section("应用顺序")
         action("设置模拟消息来源"){chooseSource()};action("设置固定应用"){choosePins()}
-        section("圆心与弧形")
+        section("指纹触点与独立环带")
         action("拖动校准圆心"){
             panel?.dismiss();canvas.startCalibration();debugButton.text="完成";status.text="拖动圆心至指纹位置"
         }
         slider("圆心 X（操作区比例）",.1,.9,centerX.toDouble()){centerX=it.toFloat();centerCustomized=true}
         slider("圆心 Y（操作区比例）",.30,.97,centerY.toDouble()){centerY=it.toFloat();centerCustomized=true}
-        slider("波轮半径 dp",70.0,160.0,cfg.radius){cfg=cfg.copy(radius=it)}
-        slider("显示弧度 °",80.0,160.0,cfg.arcDegrees){cfg=cfg.copy(arcDegrees=it)}
+        slider("轨道半径 / 屏宽",.75,1.30,cfg.ringRadiusRatio){cfg=cfg.copy(ringRadiusRatio=it)}
+        slider("轨道顶点与触点间距 dp",92.0,150.0,cfg.ringLiftDp){cfg=cfg.copy(ringLiftDp=it)}
+        slider("图标大小 dp",48.0,64.0,cfg.ringIconDp){cfg=cfg.copy(ringIconDp=it)}
+        slider("图标间距 dp",10.0,28.0,cfg.ringGapDp){cfg=cfg.copy(ringGapDp=it)}
         section("手势与运动")
+        slider("指尖旋转等效半径 dp",70.0,160.0,cfg.radius){cfg=cfg.copy(radius=it)}
         slider("死区 dp",2.0,16.0,cfg.deadZone){cfg=cfg.copy(deadZone=it)}
         slider("微动步距 dp",10.0,40.0,cfg.step){cfg=cfg.copy(step=it)}
         slider("旋转增益",.3,2.5,cfg.rotationGain){cfg=cfg.copy(rotationGain=it)}
