@@ -1,4 +1,7 @@
 # WheelLab 01 — 单手应用波轮
+
+**设计与迭代入口：** [长期桌面设计方向及历次设计约定](DESIGN.md) · [项目工作约定](AGENTS.md)。长期桌面方向仅预留设计意图，本期仍只打磨独立 APK 的波轮与搜索，最终构图等用户手绘。
+
 普通 Android 应用；com.wheellab.app，已发布测试版 0.4.0（versionCode 4），Android 10+。没有 HOME / SECONDARY_HOME / 桌面角色、悬浮窗和 notification/accessibility 服务，无网络权限。以系统应用列表里的普通图标打开。它只是应用内模拟指纹触点后的操作，不实际介入指纹认证、Launcher 或 SystemUI。
 
 0.4.0 包含 0.3.0 真机反馈后的交互改进（见 [回归记录](QA/feedback-0.3.0/README.md) 、[触点连续性](QA/contact-continuity/README.md) 与 [运动模型重构](QA/motion-redesign/README.md)）；已签名交付 0.4.0；[正式构建记录](QA/release-0.4.0/README.md)。
