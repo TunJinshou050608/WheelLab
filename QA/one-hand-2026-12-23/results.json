@@ -1,0 +1,139 @@
+{
+  "source_commit": "fc3510121c9d54368a928ba71db690d91d33dc0d",
+  "total": {
+    "tests": 70,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "suites": [
+    {
+      "name": "com.wheellab.app.TouchDeliveryQaTest",
+      "tests": 7,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "name": "com.wheellab.app.VisualQaTest",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "name": "com.wheellab.gesture.AdaptiveGainTest",
+      "tests": 4,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "name": "com.wheellab.gesture.FingerprintAnchorTest",
+      "tests": 5,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "name": "com.wheellab.gesture.GestureIntentReplayTest",
+      "tests": 10,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "name": "com.wheellab.gesture.GestureStressTest",
+      "tests": 3,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "name": "com.wheellab.gesture.LegacyIconContrastTest",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "name": "com.wheellab.gesture.PauseDeliveryTest",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "name": "com.wheellab.gesture.RingEdgeTest",
+      "tests": 3,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "name": "com.wheellab.gesture.RingTrackTest",
+      "tests": 11,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "name": "com.wheellab.gesture.SearchKeysTest",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "name": "com.wheellab.gesture.VideoDerivedGestureTest",
+      "tests": 1,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "name": "com.wheellab.gesture.WheelEngineTest",
+      "tests": 17,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    {
+      "name": "com.wheellab.gesture.WheelOrderTest",
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    }
+  ],
+  "last_replay": {
+    "old_holdout": {
+      "positive_correct": 360,
+      "positive_total": 360,
+      "negative_total": 405,
+      "false": 0
+    },
+    "eccentric_tuning": {
+      "total": 180,
+      "false": 0,
+      "after_pause_correct": 180,
+      "low_movement": 0
+    },
+    "eccentric_fresh_seed": {
+      "total": 251,
+      "false": 0,
+      "after_pause_correct": 251,
+      "low_movement": 0
+    },
+    "mid_list_direction": {
+      "total": 206,
+      "false": 0,
+      "after_pause_correct": 206,
+      "wrong_direction": 0,
+      "low_movement": 1,
+      "largest_sample_step_slots": 1.09
+    }
+  },
+  "apk_packaged": false,
+  "real_device_new_version_tested": false
+}

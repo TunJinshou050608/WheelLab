@@ -1,0 +1,13 @@
+--- Holdout
+positive correct=360 wrong=0 miss=0 multiple=0; negative count=405 false=0
+--- EccentricHoldout
+ellipses=180 false=0 low movement=0; after-pause confirm=180/180
+--- EccentricIndependent
+ellipses=251 false=0 low movement=0; after-pause confirm=251/251
+--- EccentricDirection
+ellipses=206 false=0 low movement=1 wrongDirection=0 maxStep=1.09; after-pause confirm=206/206
+--- GainMeasure
+720 ms, finger distance=2 slots, actual=2.000, final=2.00
+300 ms, finger distance=2 slots, actual=2.204, final=4.00
+140 ms, finger distance=2 slots, actual=3.471, final=8.00
+90 ms, finger distance=2 slots, actual=3.716, final=10.00
