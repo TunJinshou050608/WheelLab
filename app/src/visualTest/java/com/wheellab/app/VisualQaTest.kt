@@ -247,11 +247,20 @@ class VisualQaTest {
         val closeDir=File(System.getProperty("wheel.visual.out") ?: "build/visual-qa")
         val beforeClose=BitmapFactory.decodeFile(File(closeDir,"16-before-close.png").absolutePath)
         val closeZero=BitmapFactory.decodeFile(File(closeDir,"17-close-zero.png").absolutePath)
-        var closeChanged=0
+        var closeChanged=0;var maxDelta=0
         val y0=(minY-(56*density).toInt()).coerceAtLeast(0)
-        for(py in y0..maxY step 2)for(px in 0 until w step 2)
-            if(beforeClose.getPixel(px,py)!=closeZero.getPixel(px,py))closeChanged++
-        assertTrue("closing phase must retain actual rail and label pose: $closeChanged pixels",closeChanged<=12)
+        for(py in y0..maxY step 2)for(px in 0 until w step 2){
+            val a=beforeClose.getPixel(px,py);val b=closeZero.getPixel(px,py)
+            val delta=maxOf(kotlin.math.abs(Color.red(a)-Color.red(b)),
+                kotlin.math.abs(Color.green(a)-Color.green(b)),kotlin.math.abs(Color.blue(a)-Color.blue(b)),
+                kotlin.math.abs(Color.alpha(a)-Color.alpha(b)))
+            maxDelta=maxOf(maxDelta,delta)
+            if(delta!=0)closeChanged++
+        }
+        // Native Canvas can round one composited color channel differently
+        // between layers; permit only a single 8-bit quantization level,
+        // not a shifted edge or a brightness transition.
+        assertTrue("closing pose changed: $closeChanged pixels, RGB/A delta=$maxDelta",maxDelta<=1&&closeChanged<=120)
         beforeClose.recycle();closeZero.recycle()
         advance(50);snapshot(root,"09-exit-in-progress",w,h)
         advance(40);snapshot(root,"15-exit-late",w,h)
