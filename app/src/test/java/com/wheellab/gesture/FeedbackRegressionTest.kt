@@ -72,6 +72,32 @@ class FeedbackRegressionTest {
             assertTrue("resumed curve must scroll: $m",abs(e.position-prior)>2.0)
         }
     }
+    @Test fun pauseAfterHorizontalRecognizesBothRestartAndUp(){
+        val e=positioned();val start=p(32.0,0.0)
+        e.begin(start,2000);var time=2000L
+        repeat(160){i->
+            time+=8;val a=-(i+1)*2*PI/160
+            assertEquals(Outcome.None,e.move(p(4+28*cos(a),32*sin(a)),time))
+        }
+        repeat(30){i->
+            time+=8;assertEquals(Outcome.None,e.move(Point(start.x-(i+1)*3,start.y),time))
+        }
+        val stop=Point(start.x-90,start.y)
+        val before=e.position;time+=150
+        repeat(15){i->
+            val prev=e.position;time+=12
+            assertEquals(Outcome.None,e.move(Point(stop.x+(i+1)*3,stop.y),time))
+            assertTrue("horizontal restart moved backwards",e.position<=prev+.001)
+        }
+        assertTrue(e.position<before)
+        val chosen=e.selected;val end=Point(stop.x+45,stop.y)
+        time+=150;var result:Outcome=Outcome.None
+        for(i in 1..15){
+            time+=12;result=e.move(Point(end.x,end.y-i*5),time)
+            if(result!=Outcome.None)break
+        }
+        assertEquals(Outcome.Launch(chosen),result)
+    }
     @Test fun bothThumbAndRailFlickCoastButPausedOrHeldRemainPrecise(){
         for(zone in 0..2)for(dt in listOf(8L,16L)) {
             val e=positioned()

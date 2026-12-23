@@ -25,3 +25,12 @@ sed -E 's/(release\([^)]*\+)210\)/\1350)/g; s/release\(210\)/release(350)/g' ori
 ```
 
 Run the normal Android + native Canvas test task with `-PvisualQa=true` and the pinned SDK/JDK from the project README. No APK needs to be assembled to run these regressions.
+
+## Measured comparative checkpoints
+
+- Previous-release horizontal hybrid replay at four starts: 29, 27, 27, 27 opposite-direction samples. Current candidate: 0, 0, 0, 0. The longest recorded suffix has 73 scored same-direction moving samples. Relative positions do not describe a real-device accuracy percentage.
+- 75 quick confirmations: 75 trigger, 75 within one detent of the pre-departure selection, 75 preview/destination matches, 49 exact (same as 0.3.0). Mean travel from intended departure: 68.5 → 61.7 dp. 26 cases differ by one adjacent detent; no claim of flawless intent recognition.
+- Existing general holdout: 360/360 intended actions, 405/405 negative trajectories do not act. Irregular ellipse sets: 637/637 no inadvertent actions and 637/637 after-pause confirmations. 206-direction subset has zero backwards full-loop outcomes; one low-net-motion synthetic loop remains.
+- Native Canvas validation at the prior checkpoint shows identical selected icon pixels before and during a 20dp tentative vertical stroke. Final source is re-run at Android entry point prior to merging.
+- Additional independent 240 variable-size two-loop trajectories: 0 false launches or closes, 240/240 deliberate after-pause confirmations (baseline also 240/240).
+- Simulated rapid releases after 256ms physical strokes: horizontal thumb +4.89 detents, loop +11.64, direct belt +3.45, against -0.11, -0.36, +2.45 respectively in 0.3.0. Settling spans about 0.74–1.01 seconds instead of 0.21–0.36. Values are conditional on the exact fixture, not general promises.

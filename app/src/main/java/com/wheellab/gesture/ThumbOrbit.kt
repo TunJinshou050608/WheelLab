@@ -88,7 +88,7 @@ internal class ThumbOrbit {
     }
     fun pause(p:Point){
         points.clear();points.add(p);remainder=0.0
-        departure=null;paused=center!=null;linearMode=false;straightTrial=null;selections.clear()
+        departure=null;paused=center!=null;straightTrial=null;selections.clear()
     }
     private fun dist(a:Point,b:Point)=hypot(a.x-b.x,a.y-b.y)
     private fun heading(a:Point,b:Point)=atan2(b.y-a.y,b.x-a.x)
@@ -179,6 +179,10 @@ internal class ThumbOrbit {
             selections.addLast(SelectionSample(pathDistance,old,selected))
         while(selections.size>1&&(selections.first().distance<pathDistance-85.0||selections.size>64))selections.removeFirst()
         val added=sample(old,p)
+        // A pause followed by a vertical departure is a new command. A pause
+        // followed by side movement is still a horizontal re-start; retain
+        // ownership rather than falling back to the old rotational winding.
+        if(paused&&abs(dy)>=abs(dx)*1.20)linearMode=false
         if(center!=null&&departure==null&&!paused&&!linearMode)observeCycle(p)
         // A long, genuinely horizontal corridor is a different gesture, not
         // the tangent of the previous orbit. Measure the entire segment so
