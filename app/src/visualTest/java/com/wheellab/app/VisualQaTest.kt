@@ -122,10 +122,45 @@ class VisualQaTest {
         advance(300)
         assertTrue("actual hold opens wheel",view.isExpanded())
         snapshot(root,"07-entry-in-progress",w,h)
-        advance(100)
+        advance(40);snapshot(root,"12-entry-mid",w,h)
+        advance(60);snapshot(root,"13-entry-reveal-complete",w,h)
         touch(view,MotionEvent.ACTION_UP,x,y,down);advance(500)
         assertTrue(view.isExpanded())
         snapshot(root,"02-expanded-first",w,h)
+        // The actual selected green icon rises vertically as a coherent rail.
+        // Its x coordinate never slips due to a hidden scroll/entry offset.
+        val trackAtRest=field<RingTrack>(view,"trackCache")
+        val rv=IntArray(2);view.getLocationOnScreen(rv)
+        val rr=IntArray(2);root.getLocationOnScreen(rr)
+        val den=view.resources.displayMetrics.density
+        val apexX=(trackAtRest.apex.x*den+rv[0]-rr[0]).toInt()
+        val apexY=(trackAtRest.apex.y*den+rv[1]-rr[1]).toInt()
+        fun greenCenter(name:String):Pair<Double,Double>{
+            val output=File(System.getProperty("wheel.visual.out") ?: "build/visual-qa",name+".png")
+            val img=BitmapFactory.decodeFile(output.absolutePath)
+            val range=(trackAtRest.iconSize*den*.65).toInt()
+            var sx=0.0;var sy=0.0;var n=0
+            for(py in (apexY-range).coerceAtLeast(0)..(apexY+range+40).coerceAtMost(h-1))
+                for(px in (apexX-range).coerceAtLeast(0)..(apexX+range).coerceAtMost(w-1)){
+                    val c=img.getPixel(px,py)
+                    if(Color.green(c)>Color.red(c)+28&&Color.green(c)>Color.blue(c)+16){sx+=px;sy+=py;n++}
+                }
+            img.recycle();assertTrue("green centered icon visible in $name",n>100)
+            return sx/n to sy/n
+        }
+        val atEntry=greenCenter("07-entry-in-progress");val atMid=greenCenter("12-entry-mid");val rest=greenCenter("02-expanded-first")
+        assertEquals("reveal must not shift belt angular position",rest.first,atEntry.first,2.0)
+        assertEquals(rest.first,atMid.first,2.0)
+        assertTrue("entry rises naturally",atEntry.second>atMid.second && atMid.second>rest.second)
+        // The first item can compress outward without selecting a nonexistent item.
+        val engineAtEdge=field<WheelEngine>(view,"engine")
+        down=SystemClock.uptimeMillis();touch(view,MotionEvent.ACTION_DOWN,x,y,down)
+        repeat(14){i->advance(8);touch(view,MotionEvent.ACTION_MOVE,x+(i+1)*9f,y,down)}
+        assertEquals(0,engineAtEdge.selected);assertEquals(0.0,engineAtEdge.position,0.0)
+        assertTrue(engineAtEdge.visualPosition<-.05)
+        snapshot(root,"14-elastic-edge",w,h)
+        touch(view,MotionEvent.ACTION_UP,x+126f,y,down)
+        advance(700);assertEquals(0.0,engineAtEdge.visualPosition,.01)
         down=SystemClock.uptimeMillis();touch(view,MotionEvent.ACTION_DOWN,x,y,down)
         for(i in 1..12){advance(12);touch(view,MotionEvent.ACTION_MOVE,x-i*13f,y,down)}
         touch(view,MotionEvent.ACTION_UP,x-156f,y,down);advance(800)
@@ -198,7 +233,8 @@ class VisualQaTest {
         advance(800);snapshot(root,"11-redirected-motion",w,h)
         // Actual closing anim should not launch or leave stale visuals.
         view.closeWheel(true);advance(50);snapshot(root,"09-exit-in-progress",w,h)
-        advance(300);assertFalse(view.isExpanded())
+        advance(40);snapshot(root,"15-exit-late",w,h)
+        advance(260);assertFalse(view.isExpanded())
         view.startCalibration();snapshot(root,"04-calibration",w,h);view.stopCalibration()
         // Actual activity settings UI, not a separate mock.
         field<TextView>(activity,"debugButton").performClick();advance(500)

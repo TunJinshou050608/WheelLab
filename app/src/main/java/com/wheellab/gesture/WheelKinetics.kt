@@ -105,7 +105,7 @@ internal object WheelKinetics {
             val d=target-entry.position
             if(abs(d)<.05||entry.velocity*d<=0)return null
             val a=-2*spring*entry.velocity+spring*spring*d
-            val duration=(2*abs(d/entry.velocity)).coerceIn(.14,.44)
+            val duration=(2*abs(d/entry.velocity)).coerceIn(.14,.60)
             // Validate the single landing curve itself before using it. It
             // must stay on the same side of the detent and not re-accelerate.
             var last=abs(entry.velocity)
@@ -123,6 +123,7 @@ internal object WheelKinetics {
             val impact=impactTime
             if(impact==null){
                 capture?.let{c->
+                    if(t>=c.time+c.duration)return State(target,0.0)
                     if(t>=c.time){
                         val s=QuinticMotion.sample(t-c.time,c.duration,c.start.position,c.start.velocity,c.acceleration,target)
                         return State(s.x,s.v)
