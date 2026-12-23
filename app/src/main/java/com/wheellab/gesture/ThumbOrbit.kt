@@ -46,7 +46,13 @@ internal class ThumbOrbit {
                 val deviation=abs(dx*(q.y-a.point.y)-(end.y-a.point.y)*(q.x-a.point.x))/chord
                 if(deviation>2.8 || (q.y-a.point.y)*direction< -2.5){straight=false;break}
             }
-            if(straight)return a.index
+            if(straight){
+                // A few points from the preceding curved tangent can satisfy a
+                // loose straight-chord fit. Advance into the fitted corridor by
+                // roughly three spatial samples to avoid selecting the prior detent.
+                val inset=min(18.0,chord*.38)
+                return selections.drop(i).firstOrNull{it.distance-a.distance>=inset}?.index?:a.index
+            }
         }
         return fallback
     }
