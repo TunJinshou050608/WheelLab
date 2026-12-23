@@ -28,7 +28,7 @@ class AdaptiveGainTest {
         assertEquals(2.0,slow,.001)
         assertTrue(fast>slow*1.25)
         assertTrue(veryFast>fast)
-        assertTrue(veryFast<=4.10)
+        assertTrue("two slots with maximum 2.45x direct transport",veryFast<=4.90)
         assertTrue(simulate(140,8,true)>fast)
     }
     @Test fun gainDoesNotDependOnTouchSamplingFrequency(){

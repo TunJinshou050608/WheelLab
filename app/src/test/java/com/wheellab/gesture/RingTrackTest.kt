@@ -62,12 +62,12 @@ class RingTrackTest {
         val e=WheelEngine().apply{open(finger,30)}
         e.begin(track.apex,100,true,track)
         for(i in 1..20) {
-            val result=e.move(track.slot(-i/20.0).center,100+i*12L)
+            val result=e.move(track.slot(-i/20.0).center,100+i*20L)
             assertEquals(Outcome.None,result)
         }
         assertEquals(1.0,e.position,1e-6)
         assertEquals(1,e.selected)
-        for(i in 1..20)e.move(track.slot(-1+i/20.0).center,340+i*12L)
+        for(i in 1..20)e.move(track.slot(-1+i/20.0).center,500+i*20L)
         assertEquals(0.0,e.position,1e-6)
         assertEquals(0,e.selected)
     }

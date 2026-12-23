@@ -284,6 +284,42 @@ class TouchDeliveryQaTest {
         }
     }
 
+    @Test fun expandedLowerRegionAcceptsFreshContactsWithoutAnchor(){
+        for(fraction in listOf(.18f,.82f)){
+            val r=Rig()
+            try{
+                val px=r.view.width*fraction
+                val py=r.view.height*.88f
+                r.send(MotionEvent.ACTION_DOWN,px,py)
+                advance(350)
+                assertFalse(r.view.isExpanded())
+                r.send(MotionEvent.ACTION_UP,px,py)
+                r.open()
+                r.send(MotionEvent.ACTION_DOWN,px,py)
+                assertEquals(0,field<Int>(r.view,"activePointer"))
+                for(i in 1..22){
+                    advance(10);r.send(MotionEvent.ACTION_MOVE,px-i*3*r.density,py)
+                }
+                val high=r.engine.position
+                assertTrue(high>2.0)
+                for(i in 1..12){
+                    advance(10);r.send(MotionEvent.ACTION_MOVE,px-(66-i*3)*r.density,py)
+                }
+                assertTrue(r.engine.position<high-1.0)
+                assertTrue(r.launches.isEmpty())
+                r.send(MotionEvent.ACTION_UP,px-30*r.density,py)
+                advance(1800)
+                val target=r.engine.selected
+                r.send(MotionEvent.ACTION_DOWN,px,py)
+                for(i in 1..22){
+                    advance(10);r.send(MotionEvent.ACTION_MOVE,px,py-i*4*r.density)
+                    if(r.launches.isNotEmpty())break
+                }
+                assertEquals(listOf(r.entries[target].app.id),r.launches)
+            }finally{r.finish()}
+        }
+    }
+
     @Test fun directTrackGainIsObservableThroughActualMotionEvents(){
         fun run(step:Long):Pair<Double,Double>{
             val r=Rig()

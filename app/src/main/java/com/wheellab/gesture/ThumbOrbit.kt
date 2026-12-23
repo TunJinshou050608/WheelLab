@@ -106,7 +106,7 @@ internal class ThumbOrbit {
                 for(k in j+1..i)path+=dist(history[k-1].point,history[k].point)
                 if(path<=by*1.42+4.0){reversal=true;break}
             }
-            if(!reversal&&!knownLoop)continue
+            if(!reversal)continue
             // Check the entire corridor including the turning-point prefix.
             val chord=hypot(x,y)
             var back=0.0;var sideways=0.0;var deviation=0.0
@@ -120,11 +120,10 @@ internal class ThumbOrbit {
             var extreme=if(direction<0)earlier.minOf{it.point.y} else earlier.maxOf{it.point.y}
             if(knownLoop)extreme=if(direction<0)min(extreme,knownLow) else max(extreme,knownHigh)
             val beyond=(p.y-extreme)*direction
-            val required=if(reversal)max(35.0,config.swipeDistance*.86) else config.swipeDistance
-            val outside=if(reversal)9.0 else 16.0
+            val required=max(35.0,config.swipeDistance*.86)
+            val outside=9.0
             if(beyond<3.5)continue
-            val confirmed=y>=required&&beyond>=outside&&
-                (reversal||deviation<=max(3.4,y*.075))
+            val confirmed=y>=required&&beyond>=outside
             val progress=if(confirmed)1.0 else (y/required).coerceIn(0.0,.98)
             best=Motion(true,0.0,progress,direction,if(confirmed)a.index else null,true,a.index)
             bestY=y
