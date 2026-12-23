@@ -81,9 +81,10 @@ internal object WheelKinetics {
     class Flight internal constructor(
         val start:Double,val initialVelocity:Double,val target:Double,
         val friction:Double,val spring:Double,val fling:Boolean,
-        private val impactTime:Double?=null,private val impactVelocity:Double=0.0
+        private val impactTime:Double?=null,private val impactVelocity:Double=0.0,
+        private val railDuration:Double?=null,private val railDistance:Double=0.0
     ) {
-        private val edgeStiffness=19.0
+        private val edgeStiffness=max(19.0,friction*.58)
         private val halfDrag=friction*.5
         private val frequency=sqrt(max(1.0,edgeStiffness*edgeStiffness-halfDrag*halfDrag))
         private val peakTime=atan2(frequency,halfDrag)/frequency
@@ -94,7 +95,7 @@ internal object WheelKinetics {
             // Only use a finite detent landing for a substantial free flight.
             // The remaining half-slot is the actual detent neighborhood, not
             // an arbitrary velocity threshold or a second animation restart.
-            if(impactTime!=null||!fling||abs(target-start)<.75||initialVelocity*(target-start)<=0)return null
+            if(railDuration!=null||impactTime!=null||!fling||abs(target-start)<.75||initialVelocity*(target-start)<=0)return null
             var lo=0.0;var hi=3.0
             repeat(42){
                 val mid=(lo+hi)*.5
@@ -117,10 +118,20 @@ internal object WheelKinetics {
             return Capture(hi,duration,entry,a)
         }
         val captureTime:Double? get()=capture?.time
-        val endTime:Double? get()=capture?.let{it.time+it.duration}
+        val endTime:Double? get()=if(railDuration!=null&&impactTime==null)railDuration else capture?.let{it.time+it.duration}
         fun at(seconds:Double):State {
             val t=seconds.coerceAtLeast(0.0)
             val impact=impactTime
+            // Direct-list flight uses a finite picker-style speed envelope.
+            // Initial velocity is exactly the last visible touch velocity,
+            // decreasing quadratically to zero. Land with zero acceleration
+            // instead of attaching a second fast snap.
+            val duration=railDuration
+            if(duration!=null&&(impact==null||t<=impact)){
+                if(t>=duration)return State(target,0.0)
+                val remaining=(1-t/duration).coerceIn(0.0,1.0)
+                return State(start+railDistance*(1-remaining.pow(3)),initialVelocity*remaining*remaining)
+            }
             if(impact==null){
                 capture?.let{c->
                     if(t>=c.time+c.duration)return State(target,0.0)
@@ -150,7 +161,40 @@ internal object WheelKinetics {
         }
         fun settled(t:Double,state:State=at(t))=
             (capture==null||t>=capture.time+capture.duration)&&
+                (railDuration==null||impactTime!=null||t>=railDuration)&&
                 (impactTime==null||t>=impactTime+peakTime)&&abs(target-state.position)<.006&&abs(state.velocity)<.085
+    }
+    /** Direct list flicks have different control ergonomics from the small
+     * thumb zone. Calibrate travel using the measured screen-picker benchmark:
+     * low speeds settle nearby; vigorous flicks coast over many app slots.
+     * The finite, monotone speed profile is independent from touch gain. */
+    fun planRail(raw:Double,v:Double,upper:Double,selected:Int,friction:Double,snap:Double):Flight{
+        val speed=abs(v)
+        if(speed<MIN_FLING_SPEED||raw !in 0.0..upper)
+            return plan(raw,v,upper,selected,friction,snap,true)
+        // A 30 slots/s lift travels roughly 20–22 slots, rather than 6–7.
+        // Low speed placement retains a short coast. The user's existing
+        // friction control still scales both, but the profiles are distinct.
+        val projectionTime=(.24+.47*smooth((speed-6.0)/20.0))*4.6/friction.coerceIn(2.0,14.0)
+        val travel=min(min(speed*projectionTime,32.0),speed)
+        val direction=sign(v);val projected=raw+direction*travel
+        if(projected<0.0||projected>upper){
+            val boundary=if(v<0)0.0 else upper
+            val fraction=(abs(boundary-raw)/travel).coerceIn(0.0,.999999)
+            val remaining=(1-fraction).pow(1.0/3)
+            val duration=3*travel/speed
+            val impact=duration*(1-remaining)
+            val impactV=v*remaining*remaining
+            // Carry the incoming derivative into the same compliant bumper.
+            // As the natural stop approaches, remaining impact energy vanishes.
+            val edgeDrag=(2/(duration*remaining)).coerceAtMost(80.0)
+            return Flight(raw,v,boundary,edgeDrag,snap,true,impact,impactV,duration,direction*travel)
+        }
+        val target=projected.roundToInt().toDouble().coerceIn(0.0,upper)
+        val d=target-raw
+        if(v*d<=0||abs(d)<.35)return plan(raw,v,upper,selected,friction,snap,true)
+        val duration=3*abs(d/v)
+        return Flight(raw,v,target,friction,snap,true,railDuration=duration,railDistance=d)
     }
     fun plan(raw:Double,v:Double,upper:Double,selected:Int,friction:Double,snap:Double,allowFling:Boolean):Flight {
         val f=max(friction.coerceIn(2.0,14.0),abs(v)/MAX_COAST_SLOTS)

@@ -30,6 +30,12 @@ data class RingTrack(
     }
     fun angle(p: Point) = atan2(p.x-origin.x,origin.y-p.y)
     fun radiusAt(p: Point) = hypot(p.x-origin.x,p.y-origin.y)
+    // A thumb may naturally drift diagonally across the on-screen row.
+    // Project its horizontal coordinate onto the actual rail: radial drift
+    // is not allowed to cancel a horizontal drag. An on-rail drag remains exact.
+    fun horizontalAngle(p:Point)=asin(((p.x-origin.x)/radius).coerceIn(-.98,.98))
+    fun lowerInputContains(p:Point):Boolean =
+        p.x in 0.0..viewportWidth && p.y in (apex.y+iconSize*.44)..viewportHeight
     fun contains(p: Point): Boolean =
         p.x in 0.0..viewportWidth && p.y in 0.0..viewportHeight &&
             abs(angle(p))<=maxAngle && abs(radiusAt(p)-radius)<=max(30.0,iconSize*.66)

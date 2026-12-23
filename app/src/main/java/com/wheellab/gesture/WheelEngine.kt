@@ -42,6 +42,7 @@ class WheelEngine(var config: WheelConfig = WheelConfig()) {
     var intentProgress = 0.0; private set
     var intentDirection = 0; private set
     private var origin = Point(0.0,0.0)
+    private var inputOrigin=origin
     private var last = origin
     private var touchStart = origin
     private var lastTime = 0L
@@ -83,7 +84,16 @@ class WheelEngine(var config: WheelConfig = WheelConfig()) {
         directTrack=null;resetRecognition()
     }
     fun begin(p: Point, timeMs: Long, fromArc: Boolean = false, track: RingTrack? = null) {
+        beginInternal(p,timeMs,fromArc,track,false)
+    }
+    /** An already open picker accepts a new touch anywhere in its lower
+     * surface. A fresh local coordinate avoids a faraway phantom polar center. */
+    fun beginFreeThumb(p:Point,timeMs:Long){
+        beginInternal(p,timeMs,false,null,true)
+    }
+    private fun beginInternal(p:Point,timeMs:Long,fromArc:Boolean,track:RingTrack?,freeThumb:Boolean){
         if (!isOpen || locked) return
+        inputOrigin=if(freeThumb)p else origin
         // Interrupt any free motion at the currently visible position: no rewind.
         last=p;touchStart=p;lastTime=timeMs;lastMotionTime=timeMs;down=true;arcDrag=fromArc
         directTrack=if(fromArc)track else null
@@ -92,8 +102,8 @@ class WheelEngine(var config: WheelConfig = WheelConfig()) {
         if(activated && !fromArc)angular.reset(established=true)
         mode=if(fromArc) GestureMode.ARC_DRAG else GestureMode.READY
     }
-    private fun radius(p: Point) = directTrack?.radiusAt(p) ?: hypot(p.x-origin.x,p.y-origin.y)
-    private fun theta(p: Point) = directTrack?.angle(p) ?: atan2(p.y-origin.y,p.x-origin.x)
+    private fun radius(p: Point) = directTrack?.radiusAt(p) ?: hypot(p.x-inputOrigin.x,p.y-inputOrigin.y)
+    private fun theta(p: Point) = directTrack?.angle(p) ?: atan2(p.y-inputOrigin.y,p.x-inputOrigin.x)
     private fun lastIndex()=(count-1).coerceAtLeast(0)
     private fun setPosition(value: Double) {
         position=value.coerceIn(0.0,lastIndex().toDouble())
@@ -225,11 +235,7 @@ class WheelEngine(var config: WheelConfig = WheelConfig()) {
         val deltaX=p.x-effectiveOld.x
         val change=if(directTrack!=null){
             mode=GestureMode.ARC_DRAG
-            if(abs(dy)>abs(dx)*1.4 && abs(ad)*(r0+r1)/2<abs(r1-r0)*.75)0.0
-            else {
-                val distance=ad*directTrack!!.radius
-                -ad/directTrack!!.stepRadians*gain.direct(distance,dt)
-            }
+            railDelta(effectiveOld,p,dt)
         }else if(o?.active==true){
             mode=if(o.linear)GestureMode.MICRO else GestureMode.ROTATION
             -o.distance/config.step*(if(o.linear)1.0 else config.rotationGain*gain.thumb(o.distance,dt,config.acceleration))
@@ -250,12 +256,34 @@ class WheelEngine(var config: WheelConfig = WheelConfig()) {
         val actual=(visualPosition-prior)/dt
         // Continuous-time velocity estimator: same physical stroke at 60, 120,
         // or 240Hz has approximately the same hand-off momentum.
-        val alpha=1-exp(-dt/.045)
+        val alpha=1-exp(-dt/(if(directTrack!=null).020 else .045))
         if(elapsed>=160)velocity=0.0
         // A genuine reversal shouldn't inherit a stale fling velocity.
         if(actual*velocity<0 && abs(actual)>3.0)velocity*=.25
         velocity=(velocity+(actual-velocity)*alpha).coerceIn(-65.0,65.0)
         return Outcome.None
+    }
+
+    private fun railDelta(old:Point,p:Point,dt:Double):Double {
+        val track=directTrack?:return 0.0
+        val ad=track.horizontalAngle(p)-track.horizontalAngle(old)
+        return -ad/track.stepRadians*gain.direct(ad*track.radius,dt)
+    }
+    /** The final point of a horizontal flick can arrive with ACTION_UP rather
+     * than MOVE. Include it in transport and speed, but never route it through
+     * the command recognizer. Merely lifting is still not a launch instruction. */
+    fun finishRailContact(p:Point,timeMs:Long){
+        if(!down||locked||!isOpen||directTrack==null||scrollSamples<1||
+            mode!=GestureMode.ARC_DRAG||intentProgress>.15)return
+        val elapsed=timeMs-lastMotionTime
+        val dx=p.x-last.x;val dy=p.y-last.y
+        if(elapsed !in 1..50||abs(dx)<.30||abs(dx)<abs(dy)*.85||hypot(dx,dy)>65)return
+        val dt=elapsed/1000.0
+        val before=visualPosition;dragBy(railDelta(last,p,dt))
+        val actual=(visualPosition-before)/dt
+        if(actual*velocity<0&&abs(actual)>3.0)velocity*=.25
+        velocity=(velocity+(actual-velocity)*(1-exp(-dt/.020))).coerceIn(-65.0,65.0)
+        last=p;lastMotionTime=timeMs;lastTime=timeMs;scrollSamples++
     }
 
     // Release retains the wheel: only deliberate vertical confirmation launches.
@@ -277,7 +305,9 @@ class WheelEngine(var config: WheelConfig = WheelConfig()) {
         val raw=rawPosition()
         val derivative=WheelKinetics.rubberDerivative(raw-position)
         val v=(visibleVelocity/derivative.coerceAtLeast(1e-8)).coerceIn(-65.0,65.0)
-        val p=WheelKinetics.plan(raw,v,lastIndex().toDouble(),selected,config.damping,config.snap,fling)
+        val p=if(directTrack!=null&&fling)
+            WheelKinetics.planRail(raw,v,lastIndex().toDouble(),selected,config.damping,config.snap)
+        else WheelKinetics.plan(raw,v,lastIndex().toDouble(),selected,config.damping,config.snap,fling)
         flight=p;flightTime=0.0;velocity=v
         mode=if(p.fling)GestureMode.INERTIA else GestureMode.SNAP
         if(abs(p.target-raw)<.006&&abs(v)<.085){setRaw(p.target);velocity=0.0;flight=null;mode=GestureMode.READY}

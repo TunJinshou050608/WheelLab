@@ -79,6 +79,58 @@ internal class ThumbOrbit {
         }
         return fallback
     }
+    /**
+     * A deliberately reversed vertical branch (down, then up, or reverse
+     * configured) carries stronger command evidence than a circular tangent.
+     * Recover its *actual turning point* from the measured path instead of
+     * beginning the confirmation clock when a fitted circle finally notices.
+     * Require departure beyond the previous observed branch; merely tracing
+     * an ellipse backwards must never launch.
+     */
+    private fun retrospectiveCommand(p:Point,direction:Int,config:WheelConfig,selected:Int):Motion?{
+        if((direction<0)==config.reverse || selections.size<8)return null
+        val history=selections.toList()
+        val all=history+SelectionSample(pathDistance,p,selected)
+        var best:Motion?=null;var bestY=0.0
+        for(i in 2 until history.size){
+            val a=history[i];val y=(p.y-a.point.y)*direction;val x=p.x-a.point.x
+            if(y<16.0||y>86.0||abs(x)>y*.30+3.0||y<=bestY)continue
+            var reversal=false
+            // The pre-turn movement must itself be vertically opposed and
+            // relatively straight, not just the changing y sign of an arc.
+            for(j in i-1 downTo 0){
+                val q=history[j].point;val by=(q.y-a.point.y)*direction
+                if(by>27.0)break
+                if(by<7.5||abs(q.x-a.point.x)>by*.64+2.0)continue
+                var path=0.0
+                for(k in j+1..i)path+=dist(history[k-1].point,history[k].point)
+                if(path<=by*1.42+4.0){reversal=true;break}
+            }
+            if(!reversal&&!knownLoop)continue
+            // Check the entire corridor including the turning-point prefix.
+            val chord=hypot(x,y)
+            var back=0.0;var sideways=0.0;var deviation=0.0
+            for(j in i+1 until all.size){
+                val q=all[j].point;val prev=all[j-1].point
+                back+=max(0.0,(prev.y-q.y)*direction);sideways+=abs(q.x-prev.x)
+                deviation=max(deviation,abs(x*(q.y-a.point.y)-(p.y-a.point.y)*(q.x-a.point.x))/chord)
+            }
+            if(back>max(3.0,y*.12)||sideways>y*.45+5.0||deviation>max(3.6,y*.095))continue
+            val earlier=history.subList(0,i+1)
+            var extreme=if(direction<0)earlier.minOf{it.point.y} else earlier.maxOf{it.point.y}
+            if(knownLoop)extreme=if(direction<0)min(extreme,knownLow) else max(extreme,knownHigh)
+            val beyond=(p.y-extreme)*direction
+            val required=if(reversal)max(35.0,config.swipeDistance*.86) else config.swipeDistance
+            val outside=if(reversal)9.0 else 16.0
+            if(beyond<3.5)continue
+            val confirmed=y>=required&&beyond>=outside&&
+                (reversal||deviation<=max(3.4,y*.075))
+            val progress=if(confirmed)1.0 else (y/required).coerceIn(0.0,.98)
+            best=Motion(true,0.0,progress,direction,if(confirmed)a.index else null,true,a.index)
+            bestY=y
+        }
+        return best
+    }
     val active get()=center!=null
 
     fun reset(p:Point){
@@ -262,6 +314,9 @@ internal class ThumbOrbit {
         val radial=abs(r1-r0)
         val vertical=abs(dy)>abs(dx)*1.20
         val direction=if(dy<0)-1 else 1
+        if(vertical&&bend==null){
+            retrospectiveCommand(p,direction,config,selected)?.let{return it}
+        }
         val n=points.size
         val localStraight=if(n>=7)abs(wrapAngle(heading(points[n-4],points[n-1])-
             heading(points[n-7],points[n-4])))<.25 else false
@@ -355,8 +410,15 @@ internal class ScrollGain {
     fun reset(){speed=0.0}
     fun direct(distance:Double,dt:Double):Double{
         val v=abs(distance)/max(dt,.001)
-        speed+=(v-speed)*(1-exp(-dt/.035))
-        return 1.0+1.05*RingEdge.smooth((speed-310.0)/790.0)
+        // A short, fast flick must not spend its first half winding up a
+        // filter. Faster attack, slower retreat; slow placement stays 1:1.
+        val old=speed;val tau=if(v>speed).012 else .035
+        fun at(t:Double)=v+(old-v)*exp(-t/tau)
+        fun gear(s:Double)=1.0+1.45*RingEdge.smooth((s-245.0)/655.0)
+        speed=at(dt)
+        // Integrate gain over the sample rather than multiplying by the
+        // terminal gain: a 60 Hz event and 240 Hz events cover the same path.
+        return (gear(old)+4*gear(at(dt*.5))+gear(speed))/6
     }
     fun thumb(distance:Double,dt:Double,acceleration:Double):Double{
         val v=abs(distance)/max(dt,.001)

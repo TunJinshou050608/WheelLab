@@ -27,6 +27,7 @@ class WheelView(context: Context, config: WheelConfig, x:Float, y:Float,
     private var activePointer=-1
     private var primarySuspended=false
     private var primaryFromArc=false
+    private var primaryFreeThumb=false
     private var traceStatus="无触点"
     private var downPoint=Point(0.0,0.0)
     private var lastPoint=downPoint
@@ -153,6 +154,7 @@ class WheelView(context: Context, config: WheelConfig, x:Float, y:Float,
             snapshot=items()
             engine.open(center(),snapshot.size)
             if(!engine.isOpen){Toast.makeText(context,"没有可启动应用",Toast.LENGTH_SHORT).show();return@Runnable}
+            primaryFromArc=false;primaryFreeThumb=false
             engine.begin(lastPoint,android.os.SystemClock.uptimeMillis())
             openStarted=android.os.SystemClock.uptimeMillis()
             enteringInterruptedAt=-1L;enteringInterruptedOffset=0.0;enteringInterruptedVelocity=0.0;enteringInterruptedAcceleration=0.0
@@ -243,10 +245,13 @@ class WheelView(context: Context, config: WheelConfig, x:Float, y:Float,
                 // Only a contact on an interactive region owns this gesture.
                 // An incidental touch on the background must not freeze an
                 // ongoing snap/fling, nor cancel it on a later pointer event.
-                if(!allowHold && (track==null || !track.contains(p))){
+                val direct=track?.contains(p)==true&&!allowHold
+                val freeThumb=!allowHold&&!direct&&track?.lowerInputContains(p)==true
+                if(!allowHold&&!direct&&!freeThumb){
                     activePointer=-1;primarySuspended=false;gate.cancel();return true
                 }
-                activePointer=e.getPointerId(0);primarySuspended=false;primaryFromArc=!allowHold
+                activePointer=e.getPointerId(0);primarySuspended=false
+                primaryFromArc=direct;primaryFreeThumb=freeThumb
                 downPoint=p;lastPoint=p;beginTrace(p);traceStatus="跟踪中"
                 parent?.requestDisallowInterceptTouchEvent(true)
                 if(allowHold) {
@@ -257,7 +262,8 @@ class WheelView(context: Context, config: WheelConfig, x:Float, y:Float,
                 if(openOnDown){
                     removeCallbacks(frame)
                     interruptEntry()
-                    engine.begin(p,e.eventTime,fromArc=!allowHold,track=track)
+                    if(primaryFreeThumb)engine.beginFreeThumb(p,e.eventTime)
+                    else engine.begin(p,e.eventTime,fromArc=primaryFromArc,track=track)
                 }
                 invalidate();return true
             }
@@ -288,7 +294,10 @@ class WheelView(context: Context, config: WheelConfig, x:Float, y:Float,
                         if(i>=0){
                             val p=point(e,i);lastPoint=p;appendTrace(p)
                             primarySuspended=false;traceStatus="跟踪中"
-                            if(engine.isOpen)engine.begin(p,e.eventTime,primaryFromArc,if(primaryFromArc)ringTrack() else null)
+                            if(engine.isOpen){
+                                if(primaryFreeThumb)engine.beginFreeThumb(p,e.eventTime)
+                                else engine.begin(p,e.eventTime,primaryFromArc,if(primaryFromArc)ringTrack() else null)
+                            }
                             invalidate()
                         }
                     }
@@ -326,7 +335,10 @@ class WheelView(context: Context, config: WheelConfig, x:Float, y:Float,
                 parent?.requestDisallowInterceptTouchEvent(false);traceStatus="已松手"
                 if(ambiguous){gate.cancel();engine.cancel();if(engine.isOpen)animateSettle();invalidate();return true}
                 if(search){engine.cancel();removeCallbacks(frame);openSearch();invalidate();return true}
-                if(engine.isOpen){engine.release(e.eventTime);animateSettle()}
+                if(engine.isOpen){
+                    if(i>=0&&primaryFromArc)engine.finishRailContact(point(e,i),e.eventTime)
+                    engine.release(e.eventTime);animateSettle()
+                }
                 invalidate();return true
             }
         }
