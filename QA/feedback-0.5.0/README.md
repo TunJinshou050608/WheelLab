@@ -74,3 +74,7 @@ No new sample reverses by more than 0.15 slots after acquisition. Initial latera
 ## Native verification
 
 Final Gradle :app:testDebugUnitTest with visualQa=true and android.useAndroidX=true: **102/102 passed**, zero failures/errors/skips, including the previously verified MotionEvent/native Canvas tests and four new adaptive transfer tests. This validates the source candidate only. No APK assembled for this feedback turn; true device touch feel and display-frame timing remain to be checked.
+
+## Inside one continuing contact
+
+`ContinuousGain.java` compares equal 40dp slow and fast segments (400ms and 80ms), with a small pre-acquisition stroke and no lift between segments. Slow→fast: 2.224→5.833 slots. Fast→slow: 5.825→2.517 slots. Both held pauses drift exactly 0.000000 slots. This validates that acceleration responds to speed changes during one contact, not solely separate strokes or release inertia.
