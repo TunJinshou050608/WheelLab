@@ -33,8 +33,9 @@ class MainActivity : Activity() {
     private var apps: List<AppEntry> = emptyList()
     private var pinned: List<String> = emptyList()
     private var source: String? = null
-    private var centerX=.50f
-    private var centerY=.82f
+    private var centerX=FingerprintAnchor.SCREEN_X
+    private var centerY=FingerprintAnchor.SCREEN_Y
+    private var centerCustomized=false
     private var cfg=WheelConfig()
     private var destroyed=false
     private var loading=false
@@ -82,9 +83,12 @@ class MainActivity : Activity() {
             openSearch={search()},
             onLaunch={launch(it)},
             onStatus={status.text=it},
-            onCalibrate={x,y->centerX=x;centerY=y;persist(false)})
+            onCalibrate={x,y->centerX=x;centerY=y;centerCustomized=true;persist(false)})
         root.addView(canvas,LinearLayout.LayoutParams(-1,0,1f))
         setContentView(root)
+        // Recalculate when the canvas or its screen offset changes (header, system bars, insets).
+        canvas.addOnLayoutChangeListener { _,_,_,_,_,_,_,_,_ -> updateAutomaticCenter() }
+        root.viewTreeObserver.addOnGlobalLayoutListener { updateAutomaticCenter() }
         refreshApps()
     }
     override fun onResume(){super.onResume();if(::canvas.isInitialized){refreshApps();canvas.resumeSettling()}}
@@ -96,8 +100,33 @@ class MainActivity : Activity() {
         else if(canvas.isExpanded())canvas.closeWheel() else super.onBackPressed()
     }
 
+    @Suppress("DEPRECATION")
+    private fun defaultCenterInCanvas(): FingerprintAnchor.Fractions? {
+        val bounds = if(android.os.Build.VERSION.SDK_INT>=30) windowManager.maximumWindowMetrics.bounds
+        else Rect().apply {
+            val size=android.graphics.Point()
+            windowManager.defaultDisplay.getRealSize(size)
+            set(0,0,size.x,size.y)
+        }
+        val location=IntArray(2)
+        canvas.getLocationOnScreen(location)
+        return FingerprintAnchor.inCanvas(bounds.left,bounds.top,bounds.width(),bounds.height(),
+            location[0],location[1],canvas.width,canvas.height)
+    }
+    private fun updateAutomaticCenter(){
+        if(centerCustomized || canvas.isCalibrating()) return
+        val center=defaultCenterInCanvas() ?: return
+        if(center.x==centerX && center.y==centerY) return
+        centerX=center.x;centerY=center.y
+        canvas.configure(cfg,centerX,centerY)
+    }
     private fun loadPrefs(){
-        centerX=pref.getFloat("cx",.50f).coerceIn(.1f,.9f);centerY=pref.getFloat("cy",.82f).coerceIn(.30f,.97f)
+        val savedX=pref.getFloat("cx",.50f)
+        val savedY=pref.getFloat("cy",.82f)
+        centerCustomized=pref.getBoolean("center_custom",FingerprintAnchor.isLegacyManual(savedX,savedY))
+        if(centerCustomized && savedX.isFinite() && savedY.isFinite()){
+            centerX=savedX.coerceIn(.1f,.9f);centerY=savedY.coerceIn(.30f,.97f)
+        }else centerCustomized=false
         pinned=pref.getString("pins","")!!.split("|").filter{it.isNotBlank()}.take(4)
         source=pref.getString("source",null)
         fun n(k:String,x:Double)=pref.getFloat(k,x.toFloat()).toDouble()
@@ -106,9 +135,11 @@ class MainActivity : Activity() {
             pref.getBoolean("haptic",true),pref.getBoolean("reverse",false),pref.getBoolean("trace",false))
     }
     private fun persist(reconfigure:Boolean=true){
-        val b=pref.edit().putFloat("cx",centerX).putFloat("cy",centerY)
+        val b=pref.edit().putBoolean("center_custom",centerCustomized)
             .putString("pins",pinned.joinToString("|")).putString("source",source)
             .putBoolean("haptic",cfg.haptics).putBoolean("reverse",cfg.reverse).putBoolean("trace",cfg.trace)
+        if(centerCustomized) b.putFloat("cx",centerX).putFloat("cy",centerY)
+        else b.remove("cx").remove("cy")
         val ns=mapOf("radius" to cfg.radius,"arc" to cfg.arcDegrees,"dead" to cfg.deadZone,"step" to cfg.step,
             "gain" to cfg.rotationGain,"accel" to cfg.acceleration,"damping" to cfg.damping,
             "snap" to cfg.snap,"swipe" to cfg.swipeDistance)
@@ -260,8 +291,8 @@ class MainActivity : Activity() {
         action("拖动校准圆心"){
             panel?.dismiss();canvas.startCalibration();debugButton.text="完成";status.text="拖动圆心至指纹位置"
         }
-        slider("圆心 X（屏宽比例）",.1,.9,centerX.toDouble()){centerX=it.toFloat()}
-        slider("圆心 Y（操作区比例）",.30,.97,centerY.toDouble()){centerY=it.toFloat()}
+        slider("圆心 X（操作区比例）",.1,.9,centerX.toDouble()){centerX=it.toFloat();centerCustomized=true}
+        slider("圆心 Y（操作区比例）",.30,.97,centerY.toDouble()){centerY=it.toFloat();centerCustomized=true}
         slider("波轮半径 dp",70.0,160.0,cfg.radius){cfg=cfg.copy(radius=it)}
         slider("显示弧度 °",80.0,160.0,cfg.arcDegrees){cfg=cfg.copy(arcDegrees=it)}
         section("手势与运动")
@@ -279,7 +310,11 @@ class MainActivity : Activity() {
         val dialog=AlertDialog.Builder(this).setTitle("调试").setView(scroll).setPositiveButton("完成",null)
             .setNeutralButton("重置参数",null).create()
         dialog.setOnShowListener{dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener{
-            cfg=WheelConfig();centerX=.50f;centerY=.82f;persist();dialog.dismiss();settings()
+            cfg=WheelConfig();centerCustomized=false
+            val center=defaultCenterInCanvas()
+            centerX=center?.x ?: FingerprintAnchor.SCREEN_X
+            centerY=center?.y ?: FingerprintAnchor.SCREEN_Y
+            persist();dialog.dismiss();settings()
         }}
         panel=dialog
         dialog.show()

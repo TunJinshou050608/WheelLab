@@ -81,7 +81,13 @@ class VisualQaTest {
         val view=field<WheelView>(activity,"canvas")
         val w=1080;val h=2424
         snapshot(root,"01-idle",w,h)
-        val x=view.width*.5f;val y=view.height*.82f
+        root.viewTreeObserver.dispatchOnGlobalLayout()
+        val x=view.width*field<Float>(view,"cxFrac")
+        val y=view.height*field<Float>(view,"cyFrac")
+        val screen=activity.windowManager.maximumWindowMetrics.bounds
+        val location=IntArray(2);view.getLocationOnScreen(location)
+        assertEquals(screen.left+screen.width()*.5f,location[0]+x,1.0f)
+        assertEquals(screen.top+screen.height()*(1555f/2048f),location[1]+y,1.0f)
         var down=SystemClock.uptimeMillis()
         touch(view,MotionEvent.ACTION_DOWN,x,y,down)
         advance(400)
