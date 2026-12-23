@@ -9,7 +9,7 @@ data class WheelConfig(
     val step: Double = 18.0,
     val rotationGain: Double = 1.0,
     val acceleration: Double = 0.38,
-    val damping: Double = 5.8,
+    val damping: Double = 4.6,
     val snap: Double = 22.0,
     val swipeDistance: Double = 47.0,
     val haptics: Boolean = true,
@@ -50,6 +50,8 @@ class WheelEngine(var config: WheelConfig = WheelConfig()) {
     private var locked = false
     private var velocity = 0.0
     private var stopTarget = 0.0
+    private var coastDamping=4.6
+    private var scrollSamples=0
     private var rawSpeed=0.0
     private var turnStart:Point?=null
     private var horizontalRun=0.0
@@ -70,7 +72,7 @@ class WheelEngine(var config: WheelConfig = WheelConfig()) {
         resetRecognition()
     }
     private fun resetRecognition(){
-        vertical.reset();angular.reset();orbit.reset(last);gain.reset();intentProgress=0.0;intentDirection=0;activated=false;turnStart=null;rawSpeed=0.0;horizontalRun=0.0;cornerTravel=0.0;linearConfirm=null;linearDirection=0
+        vertical.reset();angular.reset();orbit.reset(last);gain.reset();intentProgress=0.0;intentDirection=0;activated=false;turnStart=null;rawSpeed=0.0;horizontalRun=0.0;cornerTravel=0.0;linearConfirm=null;linearDirection=0;scrollSamples=0
     }
     fun close() {
         isOpen=false;down=false;locked=false;velocity=0.0;mode=GestureMode.CLOSED
@@ -156,6 +158,7 @@ class WheelEngine(var config: WheelConfig = WheelConfig()) {
                 !arcDrag && radius(touchStart)>18.0 && linearConfirm==null,linearConfirm!=null||arcDrag)
             else VerticalIntent.Decision()
         val o=if(!arcDrag)orbit.update(old,p,selected,config,!tentative.suppressScroll,linearConfirm!=null) else null
+        if(o?.linearExit==true){angular.reset();mode=GestureMode.MICRO;horizontalRun=30.0;vertical.reset();turnStart=null}
         val decision=if(o?.active==true){
             vertical.reset();turnStart=null
             VerticalIntent.Decision(o.hold,o.preview,o.direction,o.confirm)
@@ -194,10 +197,10 @@ class WheelEngine(var config: WheelConfig = WheelConfig()) {
         }
         if(decision.suppressScroll||turning){
             mode=if(decision.suppressScroll)GestureMode.VERTICAL else GestureMode.MICRO
-            velocity*=exp(-dt/.035)
+            velocity*=exp(-dt/.080)
             // Ease toward the detent captured at the start of a retrospective
             // straight departure, so preview and launch agree.
-            o?.previewTarget?.let { target->
+            o?.previewTarget?.takeIf { decision.progress>=.47 }?.let { target->
                 setPosition(position+(target-position)*(1-exp(-dt/.032)))
                 if(abs(position-target)<.04)setPosition(target.toDouble())
             }
@@ -218,7 +221,8 @@ class WheelEngine(var config: WheelConfig = WheelConfig()) {
             mode=GestureMode.ROTATION
             -o.distance/config.step*config.rotationGain*gain.thumb(o.distance,dt,config.acceleration)
         }else{
-            val weight=angular.blend(radius(effectiveOld),r1,ad,config.deadZone,dt)
+            val polarWeight=angular.blend(radius(effectiveOld),r1,ad,config.deadZone,dt)
+            val weight=if(o?.linear==true || horizontalRun>=16.0 && abs(deltaX)>abs(dy)*2.2 && !orbit.active)0.0 else polarWeight
             mode=if(weight>=.5)GestureMode.ROTATION else if(arcDrag)GestureMode.ARC_DRAG else GestureMode.MICRO
             val linear=-deltaX/config.step
             val angularSpeed=abs(ad)/dt
@@ -227,6 +231,7 @@ class WheelEngine(var config: WheelConfig = WheelConfig()) {
             val rotary=-ad*min(config.radius,(radius(effectiveOld)+r1)*.5)/config.step*config.rotationGain*multiplier
             linear*(1-weight)+rotary*weight
         }
+        if(abs(change)>.001)scrollSamples++
         val prior=position
         setPosition(position+change)
         val actual=(position-prior)/dt
@@ -245,17 +250,19 @@ class WheelEngine(var config: WheelConfig = WheelConfig()) {
     fun release(timeMs: Long) {
         if(!down || locked || !isOpen)return
         down=false
-        val hadVertical=intentProgress>0 || mode==GestureMode.VERTICAL
+        val hadVertical=intentProgress>.40 || mode==GestureMode.VERTICAL && intentProgress>.20
+        val age=(timeMs-lastMotionTime).coerceAtLeast(0L)
+        val v=if(age>=110 || hadVertical || scrollSamples<2)0.0
+            else velocity*exp(-age/95.0)
         resetRecognition()
-        val v=if(timeMs-lastMotionTime>=110 || hadVertical)0.0 else velocity
-        val directFling=arcDrag && !hadVertical && abs(v)>1.2
-        // A direct grab preserves projected momentum. A geared thumb gesture
-        // settles the already selected detent instead of unexpectedly flying on.
-        val projected=if(directFling)
-            (position+(v/config.damping.coerceAtLeast(2.0)).coerceIn(-8.0,8.0))
-                .roundToInt().coerceIn(0,lastIndex()).toDouble()
-            else selected.toDouble()
-        startSettling(projected,v,if(directFling && projected!=selected.toDouble())GestureMode.INERTIA else GestureMode.SNAP)
+        // Release transfers actual finger velocity, for both contact zones.
+        // A slow placement or a stopped finger remains precise; a flick
+        // coasts with exponential friction before the detent spring takes over.
+        if(abs(v)>=4.2 && (v>0 && position<lastIndex() || v<0 && position>0)){
+            velocity=v
+            coastDamping=max(config.damping.coerceAtLeast(2.0),abs(v)/14.0)
+            mode=GestureMode.INERTIA
+        }else startSettling(selected.toDouble(),0.0,GestureMode.SNAP)
     }
     fun cancel() {
         if(!isOpen || locked)return
@@ -268,6 +275,18 @@ class WheelEngine(var config: WheelConfig = WheelConfig()) {
     }
     fun tick(seconds: Double): Boolean {
         if(!isOpen || down || locked || (mode!=GestureMode.INERTIA && mode!=GestureMode.SNAP))return false
+        val dt=seconds.coerceIn(0.0,.25)
+        if(mode==GestureMode.INERTIA){
+            val decay=exp(-coastDamping*dt)
+            val next=position+velocity*(1-decay)/coastDamping
+            setPosition(next)
+            velocity*=decay
+            if(next<=0 || next>=lastIndex() || abs(velocity)<2.1){
+                val target=(position+velocity/coastDamping).roundToInt().coerceIn(0,lastIndex()).toDouble()
+                startSettling(target,velocity,GestureMode.SNAP)
+            }
+            return true
+        }
         val state=CriticalMotion.step(position,velocity,stopTarget,config.snap,seconds.coerceIn(0.0,.25))
         setPosition(state.position);velocity=state.velocity
         if(abs(stopTarget-position)<.010 && abs(velocity)<.12){

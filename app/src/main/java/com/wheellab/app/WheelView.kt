@@ -344,10 +344,11 @@ class WheelView(context: Context, config: WheelConfig, x:Float, y:Float,
                     val slot=track.slot(offset)
                     val px=slot.center.x.toFloat()
                     val intent=if(closing)0.0 else engine.intentProgress
-                    val py=slot.center.y.toFloat()+if(i==selected)(engine.intentDirection*intent*6.0).toFloat() else 0f
+                    // Keep the belt on its physical rail. Tentative recognition must not lift icons.
+                    val py=slot.center.y.toFloat()
                     // No perspective shrink: icons are equally sized objects mounted on one real ring.
                     val focus=(1-abs(offset)).coerceIn(0.0,1.0)
-                    val weight=(.88+.12*focus)*if(i==selected)1.0 else (1-.17*intent)
+                    val weight=(.88+.12*focus)*if(i==selected)1.0 else (1-.17*RingEdge.smooth((intent-.45)/.55))
                     // First merge the entire item into the underlying material as it
                     // approaches the rim, then apply the display-space mask to its pixels.
                     val opacity=(weight*RingEdge.itemAlpha(track,slot.center.x)*motion.alpha*255)

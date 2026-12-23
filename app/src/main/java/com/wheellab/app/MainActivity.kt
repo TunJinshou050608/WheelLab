@@ -132,7 +132,7 @@ class MainActivity : Activity() {
         source=pref.getString("source",null)
         fun n(k:String,x:Double)=pref.getFloat(k,x.toFloat()).toDouble()
         cfg=WheelConfig(radius=n("radius",116.0),deadZone=n("dead",5.0),step=n("step",18.0),
-            rotationGain=n("gain",1.0),acceleration=n("accel",.38),damping=n("damping",5.8),
+            rotationGain=n("gain",1.0),acceleration=n("accel",.38),damping=if(pref.getInt("motion_revision",0)<2 && abs(n("damping",5.8)-5.8)<.001)4.6 else n("damping",4.6),
             snap=if(pref.getInt("motion_revision",0)==0 && n("snap",22.0)==17.0)22.0 else n("snap",22.0),swipeDistance=n("swipe",47.0),
             haptics=pref.getBoolean("haptic",true),reverse=pref.getBoolean("reverse",false),trace=pref.getBoolean("trace",false),
             ringRadiusRatio=n("ring_radius",.90).coerceIn(.75,1.30),
@@ -142,7 +142,7 @@ class MainActivity : Activity() {
             ringGapDp=n("ring_gap",16.0).coerceIn(10.0,28.0))
     }
     private fun persist(reconfigure:Boolean=true){
-        val b=pref.edit().putBoolean("center_custom",centerCustomized).putInt("ring_lift_revision",1).putInt("motion_revision",1)
+        val b=pref.edit().putBoolean("center_custom",centerCustomized).putInt("ring_lift_revision",1).putInt("motion_revision",2)
             .putString("pins",pinned.joinToString("|")).putString("source",source)
             .putBoolean("haptic",cfg.haptics).putBoolean("reverse",cfg.reverse).putBoolean("trace",cfg.trace)
         if(centerCustomized) b.putFloat("cx",centerX).putFloat("cy",centerY)
