@@ -151,11 +151,4 @@ internal object CriticalMotion {
         val decay=exp(-w*t)
         return State(target+(displacement+b*t)*decay,(velocity-w*b*t)*decay)
     }
-    // Preserve directed momentum when possible; at boundaries or a selected
-    // detent, constrain velocity so it cannot overshoot or switch apps unasked.
-    fun directedVelocity(position:Double,velocity:Double,target:Double,omega:Double):Double{
-        val delta=target-position
-        if(delta==0.0 || velocity*delta<=0.0)return 0.0
-        return sign(delta)*min(abs(velocity),abs(delta)*omega)
-    }
 }

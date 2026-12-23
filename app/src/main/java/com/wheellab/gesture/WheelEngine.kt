@@ -276,7 +276,7 @@ class WheelEngine(var config: WheelConfig = WheelConfig()) {
     private fun startFlight(visibleVelocity:Double,fling:Boolean){
         val raw=rawPosition()
         val derivative=WheelKinetics.rubberDerivative(raw-position)
-        val v=(visibleVelocity/max(.045,derivative)).coerceIn(-65.0,65.0)
+        val v=(visibleVelocity/derivative.coerceAtLeast(1e-8)).coerceIn(-65.0,65.0)
         val p=WheelKinetics.plan(raw,v,lastIndex().toDouble(),selected,config.damping,config.snap,fling)
         flight=p;flightTime=0.0;velocity=v
         mode=if(p.fling)GestureMode.INERTIA else GestureMode.SNAP

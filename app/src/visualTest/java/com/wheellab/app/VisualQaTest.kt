@@ -231,8 +231,29 @@ class VisualQaTest {
         assertTrue(engine.selected>=selectedBefore)
         touch(view,MotionEvent.ACTION_UP,x-30*density,y-20*density,down)
         advance(800);snapshot(root,"11-redirected-motion",w,h)
-        // Actual closing anim should not launch or leave stale visuals.
-        view.closeWheel(true);advance(50);snapshot(root,"09-exit-in-progress",w,h)
+        // Close at a fractional detent, not only at a fully aligned stop.
+        // The actual Canvas looks identical at the zero-time handoff: icon,
+        // label dimming and rail pose must all be retained.
+        down=SystemClock.uptimeMillis()
+        touch(view,MotionEvent.ACTION_DOWN,(track.apex.x*density).toFloat(),(track.apex.y*density).toFloat(),down)
+        val direction=if(engine.position>fixtures.lastIndex-.75)1.0 else -1.0
+        for(i in 1..12){
+            advance(12);val p=track.slot(direction*.45*i/12).center
+            touch(view,MotionEvent.ACTION_MOVE,(p.x*density).toFloat(),(p.y*density).toFloat(),down)
+        }
+        assertTrue(kotlin.math.abs(engine.visualPosition-kotlin.math.round(engine.visualPosition))>.25)
+        snapshot(root,"16-before-close",w,h)
+        view.closeWheel(true);snapshot(root,"17-close-zero",w,h)
+        val closeDir=File(System.getProperty("wheel.visual.out") ?: "build/visual-qa")
+        val beforeClose=BitmapFactory.decodeFile(File(closeDir,"16-before-close.png").absolutePath)
+        val closeZero=BitmapFactory.decodeFile(File(closeDir,"17-close-zero.png").absolutePath)
+        var closeChanged=0
+        val y0=(minY-(56*density).toInt()).coerceAtLeast(0)
+        for(py in y0..maxY step 2)for(px in 0 until w step 2)
+            if(beforeClose.getPixel(px,py)!=closeZero.getPixel(px,py))closeChanged++
+        assertTrue("closing phase must retain actual rail and label pose: $closeChanged pixels",closeChanged<=12)
+        beforeClose.recycle();closeZero.recycle()
+        advance(50);snapshot(root,"09-exit-in-progress",w,h)
         advance(40);snapshot(root,"15-exit-late",w,h)
         advance(260);assertFalse(view.isExpanded())
         view.startCalibration();snapshot(root,"04-calibration",w,h);view.stopCalibration()

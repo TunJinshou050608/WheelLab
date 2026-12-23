@@ -63,6 +63,8 @@ class WheelView(context: Context, config: WheelConfig, x:Float, y:Float,
     private var closingInitialAlpha=1.0
     private var closingInitialAlphaVelocity=0.0
     private var closingInitialAcceleration=0.0
+    private var closingIntentProgress=0.0
+    private var closingLabelOpacity=1.0
     private var closingPosition=0.0
     private var closingSelected=0
     private var closingItems:List<WheelItem> = emptyList()
@@ -197,6 +199,8 @@ class WheelView(context: Context, config: WheelConfig, x:Float, y:Float,
             val current=entryFrame(closeStarted)
             closingInitialOffset=current.offset;closingInitialVelocity=current.velocity;closingInitialAlpha=current.alpha
             closingInitialAlphaVelocity=current.alphaVelocity;closingInitialAcceleration=current.acceleration
+            closingIntentProgress=engine.intentProgress
+            closingLabelOpacity=RingMotion.labelOpacity(engine.visualPosition,engine.intentProgress)
             closingPosition=engine.visualPosition;closingSelected=engine.selected;closingItems=snapshot
         }else{closingItems=emptyList();closeStarted=0L}
         handler.removeCallbacks(hold);removeCallbacks(frame);engine.close();gate.cancel()
@@ -420,7 +424,7 @@ class WheelView(context: Context, config: WheelConfig, x:Float, y:Float,
                     val offset=i-visualPosition
                     val slot=track.slot(offset)
                     val px=slot.center.x.toFloat()
-                    val intent=if(closing)0.0 else engine.intentProgress
+                    val intent=if(closing)closingIntentProgress else engine.intentProgress
                     // Keep the belt on its physical rail. Tentative recognition must not lift icons.
                     val py=slot.center.y.toFloat()
                     // No perspective shrink: icons are equally sized objects mounted on one real ring.
@@ -458,7 +462,7 @@ class WheelView(context: Context, config: WheelConfig, x:Float, y:Float,
                     while(label.length>1&&pen.measureText(label+"…")>maxLabelWidth)label=label.dropLast(1)
                     label+="…"
                 }
-                val labelAlpha=motion.alpha*RingMotion.labelOpacity(visualPosition,if(closing)1.0 else engine.intentProgress)
+                val labelAlpha=motion.alpha*(if(closing)closingLabelOpacity else RingMotion.labelOpacity(visualPosition,engine.intentProgress))
                 c.text(label,trackX,labelY,font,Color.argb((labelAlpha*255).roundToInt(),29,29,29),true)
                 if(engine.config.trace){
                     val type=when{chosen.source->"模拟消息来源";chosen.pinned->"固定应用";else->""}

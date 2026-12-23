@@ -107,6 +107,44 @@ class WheelKineticsTest {
         }
     }
 
+    @Test fun sameVisibleDetentFreshReleaseCoastsAndDeliberateStopDoesNot(){
+        val o=Point(205.5,600.0);val track=RingTrack.layout(411.0,846.0,o,WheelConfig())
+        for(zone in 0..2){
+            fun path(f:Double)=when(zone){
+                0->Point(o.x-115*f,o.y)
+                1->Point(o.x+28*cos(2*PI*f),o.y-32*sin(2*PI*f))
+                else->track.slot(-2.5*f).center
+            }
+            fun drive():WheelEngine{
+                val e=WheelEngine().apply{open(o,200);begin(o,0)}
+                for(i in 1..120)e.move(Point(o.x-i*5,o.y),i*12L)
+                e.release(1600);repeat(180){e.tick(.016)}
+                e.begin(path(0.0),2000,zone==2,if(zone==2)track else null)
+                for(i in 1..32)assertEquals(Outcome.None,e.move(path(i/32.0),2000+i*8L))
+                return e
+            }
+            val fresh=drive();val stopped=drive();val lift=fresh.visualPosition
+            assertEquals(lift,stopped.visualPosition,1e-9)
+            fresh.release(2262)
+            repeat(12){stopped.move(path(1.0),2256+(it+1)*16L)}
+            stopped.release(2450)
+            fresh.tick(.005);stopped.tick(.005)
+            val fastVelocity=(fresh.visualPosition-lift)/.005
+            val stoppedVelocity=(stopped.visualPosition-lift)/.005
+            assertTrue("zone=$zone visible release speed=$fastVelocity",fastVelocity>5)
+            assertTrue("held finger must not fling",abs(stoppedVelocity)<2)
+            repeat(240){fresh.tick(.01);stopped.tick(.01)}
+            assertTrue("zone=$zone released movement",fresh.visualPosition-lift>1)
+            assertTrue("zone=$zone stopped movement",abs(stopped.visualPosition-lift)<=.58)
+            val regrab=drive();regrab.release(2262);regrab.tick(.075)
+            val visible=regrab.visualPosition
+            regrab.begin(o,2350)
+            assertEquals(visible,regrab.visualPosition,1e-9)
+            for(i in 1..12)regrab.move(Point(o.x+i*2, o.y),2350+i*12L)
+            assertTrue(regrab.visualPosition<visible-.5)
+        }
+    }
+
     @Test fun revealInterruptionPreservesPoseAndNeverBrightensWhenClosing(){
         for(t in 0L..220 step 5){
             val f=RingMotion.entering(t)
