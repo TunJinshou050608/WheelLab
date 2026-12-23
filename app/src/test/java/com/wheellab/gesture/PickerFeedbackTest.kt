@@ -50,13 +50,13 @@ class PickerFeedbackTest{
         val fast=WheelKinetics.planRail(80.2,30.0,168.0,80,4.6,22.0)
         val thumb=WheelKinetics.plan(80.2,30.0,168.0,80,4.6,22.0,true)
         assertTrue(slow.target-80.2 in .5..2.0)
-        assertTrue("picker travel "+(fast.target-80.2),fast.target-80.2 in 18.0..24.0)
+        assertTrue("picker travel "+(fast.target-80.2),fast.target-80.2 in 27.0..34.0)
         assertTrue(fast.target-80.2>2.6*(thumb.target-80.2))
         assertEquals(30.0,fast.at(0.0).velocity,1e-8)
         val end=fast.endTime!!
-        assertTrue(end in 1.7..2.5)
+        assertTrue(end in 2.6..3.4)
         var speed=30.0
-        for(i in 1..3000){
+        for(i in 1..3600){
             val now=fast.at(i/1000.0)
             assertTrue(now.velocity in -1e-8..speed+.0001)
             speed=now.velocity

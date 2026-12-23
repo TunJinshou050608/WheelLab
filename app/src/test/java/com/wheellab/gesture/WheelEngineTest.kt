@@ -17,9 +17,9 @@ class WheelEngineTest {
     }
     @Test fun microLeftAdvancesAndReverseReturns(){
         val e=engine();e.begin(origin,0)
-        for(i in 1..20)move(e,pt(-i*5.0,0.0),i*10L)
+        for(i in 1..20)move(e,pt(-i*5.0,0.0),i*60L)
         assertTrue(e.selected in 5..6)
-        for(i in 1..20)move(e,pt(-100.0+i*5.0,0.0),200+i*10L)
+        for(i in 1..20)move(e,pt(-100.0+i*5.0,0.0),1200+i*60L)
         assertEquals(0,e.selected)
     }
     @Test fun firstItemUpwardsLaunchesOnce(){
@@ -53,7 +53,7 @@ class WheelEngineTest {
     }
     @Test fun deliberateUpFromSelectedRadialDepartureLocksSelection(){
         val e=engine();e.begin(origin,0)
-        for(i in 1..14)move(e,pt(-i*5.0,0.0),i*10L)
+        for(i in 1..14)move(e,pt(-i*5.0,0.0),i*60L)
         val before=e.selected
         var action:Outcome=Outcome.None
         for(i in 1..24){val v=move(e,pt(-70.0,-i*4.0),140+i*10L);if(v!=Outcome.None)action=v}
@@ -85,7 +85,7 @@ class WheelEngineTest {
         assertEquals(13.0,increments,1e-8);assertEquals(-13.0,reverse,1e-8)
         // Pre-position away from the lower bound so both directions are observable.
         e.begin(origin,0)
-        for(i in 1..40)move(e,pt(-i*5.0,0.0),i*10L)
+        for(i in 1..40)move(e,pt(-i*5.0,0.0),i*60L)
         e.release(405); repeat(100){e.tick(.016)}
         val start=e.position
         e.begin(polar(70.0,Math.toRadians(degrees.first())),500)

@@ -33,13 +33,15 @@ class PauseDeliveryTest {
         fun replay(stationary:Boolean):Pair<Int,Double>{
             val engine=WheelEngine(cfg).apply{open(o,50);begin(track.apex,0,true,track)}
             for(i in 1..20)engine.move(track.slot(-i/10.0).center,i*5L)
+            val selectedAtRest=engine.selected
             val atRest=track.slot(-2.0).center
             if(stationary)for(i in 1..15)engine.move(atRest,100+i*10L)
             engine.release(255)
             repeat(160){engine.tick(.016)}
+            assertEquals(selectedAtRest,engine.selected)
             return engine.selected to engine.position
         }
-        val settled=replay(false);assertEquals(settled.first.toDouble(),settled.second,0.001);assertTrue(settled.first in 2..5)
+        val settled=replay(false);assertEquals(settled.first.toDouble(),settled.second,0.001);assertTrue(settled.first in 2..7)
         assertEquals(replay(false),replay(true))
     }
 }

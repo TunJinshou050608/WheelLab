@@ -38,7 +38,7 @@ class GestureIntentReplayTest {
         val values=listOf(17L,8L,4L).map{ h ->
             val e=engine();e.begin(origin,0)
             val actions=trace(e,380,h){t->point(-97*t,3*sin(9*PI*t)+2*t)}
-            assertTrue(actions.isEmpty());assertTrue(e.selected in 5..6)
+            assertTrue(actions.isEmpty());assertTrue("adaptive medium-speed motion",e.selected in 6..13)
             e.position
         }
         assertTrue(values.max()-values.min()<.25)
@@ -99,7 +99,7 @@ class GestureIntentReplayTest {
         val selections=listOf(17L,8L,4L).map{ interval->
             val e=engine();e.begin(t.apex,0,fromArc=true,track=t)
             assertTrue(trace(e,140,interval){f->t.slot(-2.0*f).center}.isEmpty())
-            assertTrue("faster drag should gain",e.position>2.0 && e.position<=4.9)
+            assertTrue("faster drag should gain",e.position>2.0 && e.position<=6.7)
             val before=e.selected
             e.release(145);assertTrue(e.isOpen);settle(e)
             assertTrue(e.selected>before)

@@ -82,7 +82,7 @@ class RingTrackTest {
     }
     @Test fun inputAnchorGearingStaysIndependent(){
         val e=WheelEngine().apply{open(finger,40);begin(finger,0,false,track)}
-        for(i in 1..20)e.move(Point(finger.x-i*5,finger.y),i*10L)
+        for(i in 1..20)e.move(Point(finger.x-i*5,finger.y),i*60L)
         assertTrue(e.selected in 5..6)
     }
     @Test fun transitionNeverOvershootsAndReducedMotionIsImmediate(){

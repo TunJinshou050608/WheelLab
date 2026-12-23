@@ -336,7 +336,7 @@ class WheelView(context: Context, config: WheelConfig, x:Float, y:Float,
                 if(ambiguous){gate.cancel();engine.cancel();if(engine.isOpen)animateSettle();invalidate();return true}
                 if(search){engine.cancel();removeCallbacks(frame);openSearch();invalidate();return true}
                 if(engine.isOpen){
-                    if(i>=0&&primaryFromArc)engine.finishRailContact(point(e,i),e.eventTime)
+                    if(i>=0)engine.finishContact(point(e,i),e.eventTime)
                     engine.release(e.eventTime);animateSettle()
                 }
                 invalidate();return true

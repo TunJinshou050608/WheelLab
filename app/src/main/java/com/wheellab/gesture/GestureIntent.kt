@@ -26,7 +26,7 @@ internal class VerticalIntent {
     private var candidate:Candidate?=null
     fun reset(){candidate=null}
 
-    fun update(old:Point,p:Point,r0:Double,r1:Double,selected:Int,config:WheelConfig,rotating:Boolean,ambiguousStart:Boolean=false,straightCommand:Boolean=false):Decision{
+    fun update(old:Point,p:Point,r0:Double,r1:Double,selected:Int,config:WheelConfig,rotating:Boolean,ambiguousStart:Boolean=false,straightCommand:Boolean=false,strictRail:Boolean=false):Decision{
         val dx=p.x-old.x;val dy=p.y-old.y
         val xStep=abs(dx);val yStep=abs(dy)
         fun start(orbit:Boolean=rotating):Candidate? =
@@ -92,8 +92,10 @@ internal class VerticalIntent {
         candidate=c
         val x=netX(c)
         val radial=c.maxRadius-c.minRadius
-        val coherent=y>=6.5 && x<=max(9.0,y*.54+3.0) &&
-            c.horizontal<=y*.72+8.0 && c.backward<=y*.25+4.0
+        val coherent=if(strictRail)
+            y>=13.0&&x<=y*.23+2.5&&c.horizontal<=y*.34+3.0&&c.backward<=y*.15+2.5
+            else y>=6.5 && x<=max(9.0,y*.54+3.0) &&
+                c.horizontal<=y*.72+8.0 && c.backward<=y*.25+4.0
         val radialReady=c.nearInput || radial>=max(3.0,y*.17)
         // A straight stroke is held from its first credible sample; a circular
         // tangent proves itself by changing x while staying almost constant in r.
@@ -114,11 +116,17 @@ internal class VerticalIntent {
         val departed=radial>=max(11.0,threshold*.26) || c.nearInput
         if(c.armed && isStraight && departed)
             return Decision(true,1.0,c.direction,c.selection)
-        if(c.armed)
+        if(c.armed){
+            // After a rail drag has acquired transport, a slightly diagonal
+            // stroke cannot take over merely because a local sample is vertical.
+            if(strictRail&&(x>y*.35+3.0||c.horizontal>y*.48+3.0||c.backward>y*.21+3.0)){
+                candidate=null;return Decision()
+            }
             return Decision(true,(y/threshold).coerceIn(0.0,.99),c.direction)
+        }
         // Pending vertical evidence is a reversible hold. It must not silently
         // rotate to a different app while the user is trying to confirm.
-        return Decision(y>=0 && yStep>=xStep*.85)
+        return Decision(!strictRail&&y>=3.0&&x<=y*.32+1.5&&yStep>=xStep*1.35)
     }
 }
 

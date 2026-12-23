@@ -13,9 +13,9 @@ class OneHandTransitionTest {
         val e=WheelEngine(config).apply{open(o,168)}
         // Begin at mid-list so neither rotation direction is concealed by a bound.
         repeat(10){j->
-            val t=j*300L;e.begin(o,t)
-            for(i in 1..20)e.move(Point(o.x-i*5,o.y),t+i*10)
-            e.release(t+210);repeat(150){e.tick(.016)}
+            val t=j*1500L;e.begin(o,t)
+            for(i in 1..20)e.move(Point(o.x-i*5,o.y),t+i*60)
+            e.release(t+1400);repeat(250){e.tick(.016)}
         }
         return e
     }

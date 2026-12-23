@@ -31,12 +31,14 @@ internal class ThumbOrbit {
     private var knownLoop=false
     private var knownLow=0.0
     private var knownHigh=0.0
+    private var knownLeft=0.0
+    private var knownRight=0.0
     private fun observeCycle(p:Point){
         cycleMinX=min(cycleMinX,p.x);cycleMaxX=max(cycleMaxX,p.x)
         cycleMinY=min(cycleMinY,p.y);cycleMaxY=max(cycleMaxY,p.y)
         val sx=cycleMaxX-cycleMinX;val sy=cycleMaxY-cycleMinY
-        if(min(sx,sy)>=22.0&&pathDistance-cycleStartDistance>=max(100.0,1.35*(sx+sy))&&dist(p,cycleStart)<=8.0){
-            knownLoop=true;knownLow=cycleMinY;knownHigh=cycleMaxY
+        if(min(sx,sy)>=16.0&&pathDistance-cycleStartDistance>=max(72.0,1.35*(sx+sy))&&dist(p,cycleStart)<=7.0){
+            knownLoop=true;knownLow=cycleMinY;knownHigh=cycleMaxY;knownLeft=cycleMinX;knownRight=cycleMaxX
             cycleStart=p;cycleStartDistance=pathDistance
             cycleMinX=p.x;cycleMaxX=p.x;cycleMinY=p.y;cycleMaxY=p.y
         }
@@ -45,6 +47,8 @@ internal class ThumbOrbit {
     private var winding=0.0
     private var reverseTravel=0.0
     private var oppositeBends=0
+    private var reverseSamples=0
+    private var retraceHits=0
     private var remainder=0.0
     private var departure:Departure?=null
     private var paused=false
@@ -102,8 +106,7 @@ internal class ThumbOrbit {
                 val q=history[j].point;val by=(q.y-a.point.y)*direction
                 if(by>27.0)break
                 if(by<7.5||abs(q.x-a.point.x)>by*.64+2.0)continue
-                var path=0.0
-                for(k in j+1..i)path+=dist(history[k-1].point,history[k].point)
+                val path=history[i].distance-history[j].distance
                 if(path<=by*1.42+4.0){reversal=true;break}
             }
             if(!reversal)continue
@@ -135,7 +138,7 @@ internal class ThumbOrbit {
     fun reset(p:Point){
         points.clear();points.add(p);remainder=0.0;minY=p.y;maxY=p.y;pathDistance=0.0;selections.clear()
         cycleStart=p;cycleStartDistance=0.0;cycleMinX=p.x;cycleMaxX=p.x;cycleMinY=p.y;cycleMaxY=p.y;knownLoop=false
-        center=null;linearMode=false;linearY=p.y;radius=0.0;winding=0.0;reverseTravel=0.0;oppositeBends=0;paused=false;departure=null;straightTrial=null
+        center=null;linearMode=false;linearY=p.y;radius=0.0;winding=0.0;reverseTravel=0.0;oppositeBends=0;reverseSamples=0;retraceHits=0;paused=false;departure=null;straightTrial=null
     }
     fun pause(p:Point){
         points.clear();points.add(p);remainder=0.0
@@ -253,7 +256,15 @@ internal class ThumbOrbit {
                     abs(y)<=abs(x)*.18 && turn<(if(fast).17 else .20) &&
                     abs(x)>=(if(fast)18.0 else 27.0) && (!fast||radial>=abs(x)*.48)
             }
-            if(horizontalCorridor(5,true)||horizontalCorridor(7,false)){
+            val outsideLoop=knownLoop&&(p.x<knownLeft-7.0||p.x>knownRight+7.0)
+            val lateralDeparture=abs(dist(c0,p)-dist(c0,points[points.size-5]))>=12.0
+            // A horizontal tangent inside a completed loop is not a new
+            // linear gesture. Wait for a real lateral departure, a pause,
+            // or a longer straight corridor beyond the local tangent.
+            val genuineStraight=points.size>=9&&horizontalCorridor(9,false)&&lateralDeparture
+            val eligible=paused||linearMode||outsideLoop||genuineStraight||
+                (!knownLoop&&lateralDeparture&&pathDistance-cycleStartDistance>=90.0&&horizontalCorridor(7,false))
+            if(eligible&&(horizontalCorridor(5,true)||horizontalCorridor(7,false))){
                 if(!linearMode){linearMode=true;departure=null;straightTrial=null}
                 linearY=old.y
             }
@@ -283,17 +294,26 @@ internal class ThumbOrbit {
             // after sustained opposing tangent motion together with evidence
             // of actual backtracking or a distributed opposite bend.
             val tangent=tangential(c,old,p)
-            if(tangent*winding<0&&abs(tangent)>=len*.48)reverseTravel+=len
+            val opposing=tangent*winding<0&&abs(tangent)>=len*.48
+            if(opposing)reverseTravel+=len
             else reverseTravel=max(0.0,reverseTravel-len*1.6)
             val n=points.size
             val retrace=n>=5&&(max(0,n-8)..n-4).any{dist(points[it],points.last())<6.0}
             if(added){
+                reverseSamples=if(opposing)reverseSamples+1 else 0
+                retraceHits=if(opposing&&retrace)retraceHits+1 else max(0,retraceHits-1)
                 oppositeBends=if(globalBend!=null&&globalBend.sign!=winding)oppositeBends+1
                     else max(0,oppositeBends-1)
             }
-            if(reverseTravel>=8.0&&retrace||oppositeBends>=3||reverseTravel>=8.0&&globalBend!=null&&globalBend.sign!=winding){
-                winding=-winding;reverseTravel=0.0;oppositeBends=0
+            // A single large outlier or migrated local center is not a
+            // reversal. Require temporally distributed opposing motion AND
+            // either physical backtracking or independent bend evidence.
+            val reversal=reverseTravel>=18.0 && reverseSamples>=3 &&
+                (retraceHits>=2 || oppositeBends>=4)
+            if(reversal){
+                winding=-winding;reverseTravel=0.0;oppositeBends=0;reverseSamples=0;retraceHits=0
             }
+
         }
         if(c!=null&&bend!=null&&bend.sign==winding&&departure==null&&!paused){
             val fit=bend.center
@@ -373,7 +393,8 @@ internal class ThumbOrbit {
                     return Motion(true,0.0,1.0,d.direction,d.selected,true)
                 // A clear radial departure previews and freezes the selected
                 // item. An ordinary arc tangent keeps moving instead.
-                val credible=(d.paused||span>=max(6.0,y*.42)&&x<=y*.25+2.0)&&y>=8.0
+                val corridor=(d.paused||span>=max(8.0,y*.46)&&x<=y*.22+2.0)
+                val credible=corridor&&y>=(if(d.paused)8.0 else if(knownLoop&&!beyondKnown)20.0 else 14.0)
                 if(credible)return Motion(true,0.0,(y/required).coerceIn(0.0,.98),d.direction,hold=true,previewTarget=d.selected)
                 // Ignore the first few ambiguous dp to avoid changing the app
                 // at the beginning of a deliberate radial stroke.
@@ -386,18 +407,23 @@ internal class ThumbOrbit {
         // crosses the physical fingerprint. Actual tangent sign permits reversal.
         val fraction=(abs(t)/max(len,1e-6)).coerceIn(0.0,1.0)
         val trial=straightTrial
-        val soften=if(trial!=null&&vertical&&bend==null)
-            1.0-.75*RingEdge.smooth((dist(old,trial)-8.0)/20.0)*RingEdge.smooth((radial/max(len,1e-6)-.18)/.44)
+        val trialOutside=knownLoop&&(p.y<knownLow-7.0||p.y>knownHigh+7.0)
+        val soften=if(trial!=null&&vertical&&bend==null&&(!knownLoop||trialOutside))
+            1.0-.45*RingEdge.smooth((dist(old,trial)-8.0)/20.0)*RingEdge.smooth((radial/max(len,1e-6)-.18)/.44)
             else 1.0
         // Near-radial noise must not creep the belt in the previous winding
         // direction. Use signed tangential displacement unless a current bend
         // supplies affirmative rotational evidence.
-        val coherentMotion=points.size>=3&&dist(points[points.size-3],points.last())>=6.5
+        val coherence=if(points.size>=3)RingEdge.smooth((dist(points[points.size-3],points.last())-3.0)/3.5) else 0.0
         val nPoints=points.size
         val backtrack=nPoints>=5&&(max(0,nPoints-8)..nPoints-4).any{dist(points[it],points.last())<6.0}
-        val distance=(if(coherentMotion)
-            winding*len*(.88+.12*fraction)*(if(reverseTravel>3.0&&backtrack).35 else 1.0)
-            else t)*soften
+        val reversalBraking=if(reverseTravel>4.0&&backtrack)
+            1.0-.80*RingEdge.smooth((reverseTravel-4.0)/12.0) else 1.0
+        val orbitDistance=winding*len*(.88+.12*fraction)*reversalBraking
+        // Fade spatial evidence continuously. Above the noise floor an
+        // opposing one-frame fit must not reverse the displayed transport.
+        val tangentDistance=if(t*winding<0&&coherence>.25)0.0 else t
+        val distance=(tangentDistance*(1-coherence)+orbitDistance*coherence)*soften
         return Motion(true,distance)
     }
 }
@@ -406,22 +432,63 @@ internal class ThumbOrbit {
  * increasing gain. The EMA is in wall time, not per sample count. */
 internal class ScrollGain {
     private var speed=0.0
-    fun reset(){speed=0.0}
-    fun direct(distance:Double,dt:Double):Double{
-        val v=abs(distance)/max(dt,.001)
-        // A short, fast flick must not spend its first half winding up a
-        // filter. Faster attack, slower retreat; slow placement stays 1:1.
-        val old=speed;val tau=if(v>speed).012 else .035
+    private var previousDirection=0.0
+    fun reset(){speed=0.0;previousDirection=0.0}
+
+    // A cursor-like adaptive velocity-to-gain curve: estimate speed over
+    // several samples in wall time and integrate gain over each displacement.
+    // Filter the multiplier, NOT the displacement. Reversal moves immediately
+    // in the new direction; it cannot inherit the previous fling's gain.
+    private fun factor(distance:Double,dt:Double,acceleration:Double,rail:Boolean):Double{
+        val elapsed=dt.coerceIn(.001,.250)
+        val physical=abs(distance)
+        val direction=sign(distance)
+        if(physical>.25&&previousDirection!=0.0&&direction!=previousDirection)
+            speed*=.25
+        if(physical>.25)previousDirection=direction
+        val v=(physical/elapsed).coerceAtMost(1600.0)
+        val old=speed
+        val tau=if(v>old).020 else .032
         fun at(t:Double)=v+(old-v)*exp(-t/tau)
-        fun gear(s:Double)=1.0+1.45*RingEdge.smooth((s-245.0)/655.0)
-        speed=at(dt)
-        // Integrate gain over the sample rather than multiplying by the
-        // terminal gain: a 60 Hz event and 240 Hz events cover the same path.
-        return (gear(old)+4*gear(at(dt*.5))+gear(speed))/6
+        val strength=(acceleration/.38).coerceIn(0.0,2.0)
+        // Physically direct rail retains one-to-one slow movement; a thumb
+        // control has a shorter base pitch and reaches acceleration earlier.
+        val start=if(rail)205.0 else 95.0
+        val end=if(rail)880.0 else 530.0
+        fun gear(s:Double)=1.0+min(3.5,(if(rail)2.35 else 2.15)*strength)*
+            RingEdge.smooth((s-start)/(end-start))
+        speed=at(elapsed)
+        return (gear(old)+4*gear(at(elapsed*.5))+gear(speed))/6
     }
-    fun thumb(distance:Double,dt:Double,acceleration:Double):Double{
-        val v=abs(distance)/max(dt,.001)
-        speed+=(v-speed)*(1-exp(-dt/.045))
-        return 1.0+acceleration*RingEdge.smooth((speed-150.0)/650.0)
+
+    fun direct(distance:Double,dt:Double,acceleration:Double=.38)=factor(distance,dt,acceleration,true)
+    fun thumb(distance:Double,dt:Double,acceleration:Double)=factor(distance,dt,acceleration,false)
+}
+
+/** Recent signed, visible transport; independent of sample cadence and
+ * separate from gain. Measure over a bounded time window, resetting on
+ * meaningful reversal rather than carrying stale momentum across a turn. */
+internal class ReleaseVelocity {
+    private data class Sample(val delta:Double,val time:Double)
+    private val samples=ArrayDeque<Sample>()
+    private var direction=0.0
+    private var windowDuration=0.0
+    fun reset(){samples.clear();direction=0.0;windowDuration=0.0}
+    fun update(delta:Double,dt:Double):Double{
+        val elapsed=dt.coerceIn(.001,.250)
+        if(elapsed>.085)reset()
+        val sign=sign(delta)
+        if(abs(delta)>.065&&direction!=0.0&&sign!=direction)reset()
+        if(abs(delta)>.065)direction=sign
+        samples.addLast(Sample(delta,elapsed));windowDuration+=elapsed
+        var duration=0.0;var travel=0.0
+        for(i in samples.lastIndex downTo 0){
+            val s=samples[i]
+            val take=min(s.time,.050-duration)
+            if(take<=0.0)break
+            travel+=s.delta*(take/s.time);duration+=take
+        }
+        while(samples.size>1&&windowDuration-samples.first().time>=.050)windowDuration-=samples.removeFirst().time
+        return (travel/max(duration,.008)).coerceIn(-100.0,100.0)
     }
 }

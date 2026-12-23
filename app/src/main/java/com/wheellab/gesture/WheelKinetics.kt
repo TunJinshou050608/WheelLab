@@ -175,8 +175,8 @@ internal object WheelKinetics {
         // A 30 slots/s lift travels roughly 20–22 slots, rather than 6–7.
         // Low speed placement retains a short coast. The user's existing
         // friction control still scales both, but the profiles are distinct.
-        val projectionTime=(.24+.47*smooth((speed-6.0)/20.0))*4.6/friction.coerceIn(2.0,14.0)
-        val travel=min(min(speed*projectionTime,32.0),speed)
+        val projectionTime=(.27+.73*smooth((speed-5.0)/19.0))*4.6/friction.coerceIn(2.0,14.0)
+        val travel=min(min(speed*projectionTime,52.0),speed*1.25)
         val direction=sign(v);val projected=raw+direction*travel
         if(projected<0.0||projected>upper){
             val boundary=if(v<0)0.0 else upper

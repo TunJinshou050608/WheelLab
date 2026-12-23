@@ -116,7 +116,7 @@ class FeedbackRegressionTest {
             val mode=e.mode
             e.tick(.033);val first=e.position
             e.tick(.10);val second=e.position
-            repeat(180){e.tick(.016)}
+            repeat(300){e.tick(.016)}
             assertEquals("zone=$zone dt=$dt",GestureMode.INERTIA,mode)
             assertTrue("zone=$zone before=$before first=$first second=$second",first>before&&second>first)
             assertTrue("zone=$zone distance="+(e.position-before),e.position-before>1.0)
