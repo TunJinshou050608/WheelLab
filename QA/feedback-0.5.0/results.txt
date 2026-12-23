@@ -1,0 +1,38 @@
+positive correct=360 wrong=0 miss=0 multiple=0; negative count=405 false=0
+ellipses=180 false=0 low movement=0; after-pause confirm=180/180
+ellipses=251 false=0 low movement=0; after-pause confirm=251/251
+ellipses=206 false=0 low movement=0 wrongDirection=0 maxStep=1.70; after-pause confirm=206/206
+cases=75 loopFalse=0 confirm=75 exact=45 withinOne=74 miss=0 previewMismatch=0 >1Off=1 meanCommitTravel=61.7
+variable two-loop samples=240 false=0 pausedConfirm=240/240
+zone=0 touched=16.73 coast100ms=7.09 coast300ms=19.65 coast600ms=34.73 afterRelease=63.27 ready=2580ms
+zone=1 touched=29.02 coast100ms=9.59 coast300ms=26.45 coast600ms=46.40 afterRelease=80.98 ready=2430ms
+zone=2 touched=6.95 coast100ms=2.84 coast300ms=7.96 coast600ms=14.32 afterRelease=29.05 ready=2970ms
+direct diagonal: vertical-hold samples=0/24 reversals=0 launches=0 heldTravel=5.717
+samples=145 actionCount=0 horizontalRightDirection=73 wrongDirection=0 rightTravel=176.098 wrongTravel=0.000 totalPos=-6.254
+samples=142 actionCount=0 horizontalRightDirection=71 wrongDirection=0 rightTravel=167.474 wrongTravel=0.000 totalPos=1.725
+samples=139 actionCount=0 horizontalRightDirection=71 wrongDirection=0 rightTravel=167.973 wrongTravel=0.000 totalPos=2.277
+samples=136 actionCount=0 horizontalRightDirection=70 wrongDirection=0 rightTravel=166.483 wrongTravel=0.000 totalPos=0.559
+action at 2.100 s, Launch(index=18)
+scale 1.40, moves=97, action=Launch(index=18), maximum late progress=1.000, selected=18
+action at 2.100 s, Launch(index=16)
+scale 1.46, moves=97, action=Launch(index=16), maximum late progress=1.000, selected=16
+action at 2.100 s, Launch(index=14)
+scale 1.55, moves=97, action=Launch(index=14), maximum late progress=1.000, selected=14
+horizontal 1200ms Stats[travel=4.1674701829212495, reverse=0.0, maxStep=0.029629629629624787, pauses=0, wrong=0, modeChanges=1, launches=0, coast=-0.1674701829212495, coastMs=280]
+horizontal 600ms Stats[travel=4.344794763465217, reverse=0.0, maxStep=0.06205306571330027, pauses=0, wrong=0, modeChanges=1, launches=0, coast=2.6552052365347834, coastMs=1020]
+horizontal 240ms Stats[travel=8.537576007041707, reverse=0.0, maxStep=0.3302136681055856, pauses=1, wrong=0, modeChanges=1, launches=0, coast=39.46242399295829, coastMs=2860]
+horizontal 120ms Stats[travel=12.044185401783949, reverse=0.0, maxStep=0.9333333333333371, pauses=0, wrong=0, modeChanges=1, launches=0, coast=80.95581459821605, coastMs=2420]
+circle 1200ms Stats[travel=7.687607632616576, reverse=0.0, maxStep=0.07046893154074496, pauses=0, wrong=0, modeChanges=3, launches=0, coast=1.3123923673834241, coastMs=590]
+circle 600ms Stats[travel=12.368185489779847, reverse=0.0, maxStep=0.24746525329685198, pauses=6, wrong=0, modeChanges=3, launches=0, coast=21.631814510220153, coastMs=3010]
+circle 240ms Stats[travel=22.10539120776488, reverse=0.0, maxStep=1.0226521986322012, pauses=5, wrong=0, modeChanges=2, launches=0, coast=80.89460879223512, coastMs=2420]
+circle 120ms Stats[travel=23.08886821190373, reverse=0.0, maxStep=2.029541010169879, pauses=2, wrong=0, modeChanges=2, launches=0, coast=80.91113178809627, coastMs=2420]
+rail 1200ms Stats[travel=2.0000000000003126, reverse=0.0, maxStep=0.013333333333335418, pauses=0, wrong=0, modeChanges=0, launches=0, coast=-3.126388037344441E-13, coastMs=180]
+rail 600ms Stats[travel=2.0432702861180587, reverse=0.0, maxStep=0.027314651333682605, pauses=0, wrong=0, modeChanges=0, launches=0, coast=-0.04327028611805872, coastMs=240]
+rail 240ms Stats[travel=4.6500471818230835, reverse=0.0, maxStep=0.16938932432783815, pauses=0, wrong=0, modeChanges=0, launches=0, coast=20.349952818176916, coastMs=2880]
+rail 120ms Stats[travel=6.220969083066947, reverse=0.0, maxStep=0.44666666666667254, pauses=0, wrong=0, modeChanges=0, launches=0, coast=50.77903091693305, coastMs=2720]
+loop-fast.csv scale=1.4 Stats[travel=53.9075078846646, reverse=0.7579967576255058, maxStep=5.43428434471528, pauses=9, wrong=1, modeChanges=5, launches=0, coast=0.09249211533540347, coastMs=210]
+loop-fast.csv scale=1.46 Stats[travel=52.296473407801415, reverse=0.6985433503235754, maxStep=5.282367091153347, pauses=7, wrong=1, modeChanges=5, launches=0, coast=-0.2964734078014146, coastMs=280]
+loop-fast.csv scale=1.55 Stats[travel=47.43312499704069, reverse=0.6231918684529774, maxStep=4.985020882189829, pauses=9, wrong=1, modeChanges=5, launches=0, coast=-0.43312499704069296, coastMs=300]
+loop-small.csv scale=1.4 Stats[travel=14.57971922718049, reverse=4.931491720605578, maxStep=3.220598364235201, pauses=20, wrong=7, modeChanges=8, launches=0, coast=31.42028077281951, coastMs=3000]
+loop-small.csv scale=1.46 Stats[travel=22.870364994983333, reverse=4.266620928897936, maxStep=3.042056618608015, pauses=6, wrong=6, modeChanges=4, launches=0, coast=29.129635005016667, coastMs=2980]
+loop-small.csv scale=1.55 Stats[travel=18.720373511014856, reverse=3.8107697744557356, maxStep=2.9127783699860714, pauses=4, wrong=5, modeChanges=6, launches=0, coast=32.279626488985144, coastMs=3040]

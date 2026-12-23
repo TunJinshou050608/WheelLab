@@ -20,4 +20,57 @@ References for velocity and adaptive transport (not copied code or a claim of a 
 - https://android.googlesource.com/platform/frameworks/native/+/refs/heads/main/libs/input/VelocityTracker.cpp
 - https://developer.android.com/develop/ui/views/touch-and-input/gestures/movement
 
-`loop-fast.csv` and `loop-small.csv` contain short relative trajectories approximated by detecting the moving gray touch marker in the first part of two videos at 60 fps. The marker is not raw touch telemetry; dense overlapping traces and compression cause position ambiguity. Test three plausible px/dp scales. Do not use these digitized trajectories as exact device latency or force measurements. `MotionTransferReplay.java` also gives repeatable controlled speed/zone comparisons from an interior list position. Functional changes are pending regression acceptance.
+`loop-fast.csv` and `loop-small.csv` contain short relative trajectories approximated by detecting the moving gray touch marker in the first part of two videos at 60 fps. The marker is not raw touch telemetry; dense overlapping traces and compression cause position ambiguity. Test three plausible px/dp scales. Do not use these digitized trajectories as exact device latency or force measurements. `MotionTransferReplay.java` also gives repeatable controlled speed/zone comparisons from an interior list position. The Android regression suite and trajectory comparisons are recorded below.
+
+## Controlled transport comparisons
+
+Same physical trace, interior position; numbers are displayed detents traversed while the finger is in contact, not total distance after lift.
+
+| Input | Duration | 0.5.0 | Candidate |
+|---|---:|---:|---:|
+| Horizontal thumb, 80dp | 1200 ms | 4.17 | 4.17 |
+| Horizontal thumb, 80dp | 600 ms | 4.17 | 4.34 |
+| Horizontal thumb, 80dp | 240 ms | 4.17 | 8.54 |
+| Horizontal thumb, 80dp | 120 ms | 4.17 | 12.04 |
+| Elliptic thumb loop | 1200 ms | 7.33 | 7.69 |
+| Elliptic thumb loop | 600 ms | 7.46 | 12.37 |
+| Elliptic thumb loop | 240 ms | 9.09 | 22.11 |
+| Elliptic thumb loop | 120 ms | 10.05 | 23.09 |
+| Direct rail, 2 physical slots | 1200 ms | 2.00 | 2.00 |
+| Direct rail, 2 physical slots | 600 ms | 2.00 | 2.04 |
+| Direct rail, 2 physical slots | 240 ms | 3.57 | 4.65 |
+| Direct rail, 2 physical slots | 120 ms | 4.71 | 6.22 |
+
+The gain is integrated over wall time, with a common adaptive profile scaled for the physical pitch of each zone. Extreme velocity gently compresses at the upper end rather than reversing or carrying infinite gain. The acceleration control now affects every zone, and the common free-flight projection applies to all modes. A default-strength 30-slot/s lift projects about 30 slots; stronger lifts are gradually compressed instead of hitting a fixed arbitrary travel cap. Real list endpoints still absorb momentum. Slow detent placement and waiting before lift do not produce unwanted extra travel.
+
+`DirectIntentProbe`: old 3/24 samples classified VERTICAL during an overall diagonal rail swipe and 3.772 slots transport; new 0/24, 5.717 slots; zero launches in either case.
+
+## Video-derived loops
+
+For each plausible px/dp scale, measure **reverse travel after the recognizer first acquires rotary winding**. The ambiguous initial moments are reported separately in the complete replay output rather than hidden.
+
+| Approximate path | px/dp | Old reverse slots | New reverse slots |
+|---|---:|---:|---:|
+| Fast loop | 1.40 | 5.50 | 0.00 |
+| Fast loop | 1.46 | 11.61 | 0.00 |
+| Fast loop | 1.55 | 11.20 | 0.00 |
+| Small loop | 1.40 | 3.47 | 0.00 |
+| Small loop | 1.46 | 2.68 | 0.01 |
+| Small loop | 1.55 | 3.64 | 0.00 |
+
+No new sample reverses by more than 0.15 slots after acquisition. Initial lateral displacement still precedes recognition on some starts; the user-visible touch marker does not reveal the exact underlying raw samples. Do not equate this replay with a verified handset fix.
+
+## Existing recognition holdouts
+
+- 360/360 deliberate command paths select the intended detent, 405/405 negatives without premature launch.
+- 637/637 eccentric after-pause confirmations, including 206 independent directional cases with no wrong direction or weak total rotation.
+- 240/240 variable loops confirm after a pause, no unintended launch.
+- 75/75 ambiguous no-pause tangent-to-confirm trials launch and agree with the displayed preview; 74/75 are within one detent of the synthetic pre-turn reference (one differs by two, versus 75/75 in 0.5.0). This case is a continuous tangent with no explicit reversal; it is not evidence of a wrong real-device launch. Kept the strong scrolling fix and avoided aggressive speculative rewinding merely to match this constructed reference.
+- All four prior recorded hybrid horizontal passes have no wrong-direction sample or unintended launch.
+- Previously failed upward recording fires once at 2.100 s in each of the three coordinate scales; exact intended app cannot be established from marker extraction.
+
+`run-history.sh` runs the historical harnesses and new transfer probes. Only old fixture prepositioning is slowed so it remains away from list bounds under the higher gain; measured test paths and target assertions remain unchanged. Existing unit tests that asserted a former fixed transport ratio or maximum glide were updated to preserve slow placement and compare speed-dependent movement against the new explicit targets; safety and sampling-rate checks are retained.
+
+## Native verification
+
+Final Gradle :app:testDebugUnitTest with visualQa=true and android.useAndroidX=true: **102/102 passed**, zero failures/errors/skips, including the previously verified MotionEvent/native Canvas tests and four new adaptive transfer tests. This validates the source candidate only. No APK assembled for this feedback turn; true device touch feel and display-frame timing remain to be checked.
