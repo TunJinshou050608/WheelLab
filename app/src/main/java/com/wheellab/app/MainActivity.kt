@@ -330,8 +330,8 @@ class MainActivity : Activity() {
         slider("微动步距 dp",10.0,40.0,cfg.step){cfg=cfg.copy(step=it)}
         slider("旋转增益",.3,2.5,cfg.rotationGain){cfg=cfg.copy(rotationGain=it)}
         slider("旋转加速度",0.0,1.2,cfg.acceleration){cfg=cfg.copy(acceleration=it)}
-        slider("惯性阻尼",2.0,14.0,cfg.damping){cfg=cfg.copy(damping=it)}
-        slider("吸附响应",6.0,30.0,cfg.snap){cfg=cfg.copy(snap=it)}
+        slider("松手减速（越低滑得越远）",2.0,14.0,cfg.damping){cfg=cfg.copy(damping=it)}
+        slider("停靠回弹响应",6.0,30.0,cfg.snap){cfg=cfg.copy(snap=it)}
         slider("确认位移 dp",30.0,100.0,cfg.swipeDistance){cfg=cfg.copy(swipeDistance=it)}
         section("反馈与调试")
         check("轻触觉反馈",cfg.haptics){cfg=cfg.copy(haptics=it)}

@@ -86,7 +86,7 @@ class RingTrackTest {
         assertTrue(e.selected in 5..6)
     }
     @Test fun transitionNeverOvershootsAndReducedMotionIsImmediate(){
-        val enter=RingMotion.entering(0);assertEquals(.65,enter.offset,0.0)
+        val enter=RingMotion.entering(0);assertEquals(RingMotion.ENTER_OFFSET,enter.offset,0.0)
         var prev=enter
         for(t in 1L..220){val f=RingMotion.entering(t);assertTrue(f.offset<=prev.offset&&f.alpha>=prev.alpha);prev=f}
         assertFalse(prev.running);assertEquals(0.0,prev.offset,1e-8);assertEquals(1.0,prev.alpha,1e-8)

@@ -57,35 +57,50 @@ data class RingTrack(
     }
 }
 
-/** Angular position and velocity carry continuously across retargeting.
- * Opacity is a separate eased effect; no springs/overshoot are applied to alpha.
- */
+/** The reveal occupies a short vertical approach to the rail, never a
+ * hidden angular offset in the scrolling coordinate. Spatial and opacity
+ * channels use finite, continuous curves; the current velocity is carried
+ * through an interruption or reversal. The label and icons share the pose. */
 object RingMotion {
     const val ENTER_MS=220L
     const val EXIT_MS=140L
-    const val ENTER_OFFSET=.65
-    const val EXIT_OFFSET=.44
-    data class Frame(val offset: Double,val alpha: Double,val running:Boolean,val velocity:Double=0.0)
+    const val ENTER_OFFSET=.24 // fraction of icon width, about 13dp on a phone
+    const val EXIT_OFFSET=.28
+    data class Frame(val offset: Double,val alpha: Double,val running:Boolean,val velocity:Double=0.0,
+                     val alphaVelocity:Double=0.0,val acceleration:Double=0.0)
+    private fun segment(elapsed:Long,duration:Long,x:Double,v:Double,a:Double,target:Double)=
+        QuinticMotion.sample(elapsed.coerceAtLeast(0L)/1000.0,duration/1000.0,x,v,a,target)
     fun entering(elapsed:Long,enabled:Boolean=true):Frame {
         if(!enabled||elapsed>=ENTER_MS)return Frame(0.0,1.0,false)
-        val t=elapsed.coerceAtLeast(0L)/1000.0
-        val step=CriticalMotion.step(ENTER_OFFSET,0.0,0.0,32.0,t)
-        // The hold has already elapsed. Make the visual response readable in
-        // the first few frames; opacity finishes before spatial settling.
-        val reveal=(elapsed.toDouble()/140.0).coerceIn(0.0,1.0)
-        return Frame(step.position,1-(1-reveal).pow(2.0),true,step.velocity)
+        val p=segment(elapsed,ENTER_MS,ENTER_OFFSET,0.0,0.0,0.0)
+        val u=(elapsed.toDouble()/140).coerceIn(0.0,1.0)
+        val alpha=1-(1-u).pow(3)
+        val av=3*(1-u).pow(2)/.140
+        return Frame(p.x,alpha,true,p.v,av,p.a)
     }
-    fun redirected(elapsed:Long,offset:Double,velocity:Double):Frame {
-        if(elapsed>=140L)return Frame(0.0,1.0,false)
-        val step=CriticalMotion.step(offset,velocity,0.0,48.0,elapsed.coerceAtLeast(0L)/1000.0)
-        return Frame(step.position,1.0,true,step.velocity)
+    fun redirected(elapsed:Long,offset:Double,velocity:Double,acceleration:Double=0.0):Frame {
+        // A shorter retarget only when the initial velocity can carry it, not
+        // a fixed restart. Retain the spatial pose and first two derivatives.
+        val duration=(if(velocity<-.01)min(140.0,max(65.0,2_000*abs(offset/velocity))) else 140.0).roundToLong()
+        val p=segment(elapsed,duration,offset,velocity,acceleration,0.0)
+        return Frame(p.x,1.0,elapsed<duration,p.v,0.0,p.a)
     }
-    fun exiting(elapsed:Long,enabled:Boolean=true,offset:Double=0.0,velocity:Double=0.0):Frame {
-        val target=offset+EXIT_OFFSET
-        if(!enabled||elapsed>=EXIT_MS)return Frame(target,0.0,false)
-        val t=elapsed.coerceAtLeast(0L)/1000.0
-        val step=CriticalMotion.step(offset,velocity,target,38.0,t)
-        return Frame(step.position,1-RingEdge.smooth(elapsed.toDouble()/EXIT_MS),true,step.velocity)
+    /** Label stays anchored. Dim only between detents, independently of the
+     * discrete selection flip, then restore full readability during confirm. */
+    fun labelOpacity(position:Double,confirmProgress:Double=0.0):Double {
+        val d=abs(position-round(position))
+        val alignment=1-WheelKinetics.smooth((d-.16)/.34)
+        val normal=.55+.45*alignment
+        return normal+(1-normal)*WheelKinetics.smooth((confirmProgress-.25)/.45)
+    }
+    fun exiting(elapsed:Long,enabled:Boolean=true,offset:Double=0.0,velocity:Double=0.0,
+                initialAlpha:Double=1.0,initialAlphaVelocity:Double=0.0,acceleration:Double=0.0):Frame {
+        if(!enabled||elapsed>=EXIT_MS)return Frame(EXIT_OFFSET,0.0,false)
+        val p=segment(elapsed,EXIT_MS,offset,velocity,acceleration,EXIT_OFFSET)
+        // Opacity is a non-mechanical effect: retain its exact value,
+        // but never brighten a UI after the user has dismissed it.
+        val f=segment(elapsed,EXIT_MS,initialAlpha,initialAlphaVelocity.coerceAtMost(0.0),0.0,0.0)
+        return Frame(p.x,f.x.coerceIn(0.0,1.0),true,p.v,if(f.x in 0.0..1.0)f.v else 0.0,p.a)
     }
 }
 
