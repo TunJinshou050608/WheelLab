@@ -16,7 +16,9 @@ import android.text.Editable
 import android.text.TextWatcher
 import android.view.*
 import android.widget.*
+import com.wheellab.calendar.*
 import com.wheellab.gesture.*
+import java.time.LocalDate
 import java.util.concurrent.Executors
 import kotlin.math.*
 
@@ -28,8 +30,12 @@ class MainActivity : Activity() {
     private val pref by lazy { getSharedPreferences("wheel",MODE_PRIVATE) }
     private val worker=Executors.newSingleThreadExecutor()
     private lateinit var canvas: WheelView
+    private lateinit var calendarView: CalendarCardView
+    private lateinit var calendarStore: CalendarStore
     private lateinit var status: TextView
+    private lateinit var calendarButton: TextView
     private lateinit var debugButton: TextView
+    private var showingCalendar=false
     private var apps: List<AppEntry> = emptyList()
     private var pinned: List<String> = emptyList()
     private var source: String? = null
@@ -48,6 +54,9 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState:Bundle?){
         super.onCreate(savedInstanceState)
         loadPrefs()
+        val today=LocalDate.now()
+        calendarStore=pref.getString("calendar_events",null)?.let{CalendarStore.decode(it,today)}
+            ?: CalendarStore(today)
         val root=LinearLayout(this).apply {
             orientation=LinearLayout.VERTICAL;setBackgroundColor(paper)
         }
@@ -64,6 +73,15 @@ class MainActivity : Activity() {
         status=TextView(this).apply{text="01 / 单手波轮";textSize=12f;setTextColor(Color.rgb(123,123,121));setPadding(0,dp(6f),0,0);includeFontPadding=false}
         titles.addView(status)
         header.addView(titles,LinearLayout.LayoutParams(0,-2,1f))
+        calendarButton=TextView(this).apply {
+            text="日历";textSize=13f;setTextColor(ink);gravity=Gravity.CENTER
+            background=null
+            setPadding(dp(12f),dp(12f),dp(10f),dp(12f))
+            minHeight=dp(44f);isClickable=true;isFocusable=true
+            contentDescription="调试切换日历视图"
+            setOnClickListener { setCalendarVisible(!showingCalendar) }
+        }
+        header.addView(calendarButton,LinearLayout.LayoutParams(-2,-2))
         debugButton=TextView(this).apply {
             text="调试";textSize=13f;setTextColor(ink);gravity=Gravity.CENTER
             background=null
@@ -78,16 +96,23 @@ class MainActivity : Activity() {
         }
         header.addView(debugButton,LinearLayout.LayoutParams(-2,-2))
         root.addView(header)
+        val stage=FrameLayout(this)
         canvas=WheelView(this,cfg,centerX,centerY,
             items={ordered()},
             openSearch={search()},
             onLaunch={launch(it)},
-            onStatus={status.text=it},
+            onStatus={if(!showingCalendar)status.text=it},
             onCalibrate={x,y->centerX=x;centerY=y;centerCustomized=true;persist(false)})
-        root.addView(canvas,LinearLayout.LayoutParams(-1,0,1f))
+        calendarView=CalendarCardView(this,calendarStore,centerX,centerY,
+            onRequestCreate={date,startMin->openCreateEvent(date,startMin)},
+            onStoreChanged={persistCalendar()},
+            onStatus={if(showingCalendar)status.text=it}).apply { visibility=View.GONE }
+        stage.addView(canvas,FrameLayout.LayoutParams(-1,-1))
+        stage.addView(calendarView,FrameLayout.LayoutParams(-1,-1))
+        root.addView(stage,LinearLayout.LayoutParams(-1,0,1f))
         setContentView(root)
         // Recalculate when the canvas or its screen offset changes (header, system bars, insets).
-        canvas.addOnLayoutChangeListener { _,_,_,_,_,_,_,_,_ -> updateAutomaticCenter() }
+        stage.addOnLayoutChangeListener { _,_,_,_,_,_,_,_,_ -> updateAutomaticCenter() }
         root.viewTreeObserver.addOnGlobalLayoutListener { updateAutomaticCenter() }
         refreshApps()
     }
@@ -96,12 +121,74 @@ class MainActivity : Activity() {
     override fun onDestroy(){destroyed=true;worker.shutdownNow();super.onDestroy()}
     @Deprecated("Back behavior from Activity; default returns to existing launcher/task.")
     override fun onBackPressed(){
-        if(canvas.isCalibrating()){canvas.stopCalibration();persist();debugButton.text="调试"}
+        if(showingCalendar){
+            if(calendarView.isMonthPickerOpen())calendarView.closeMonthPicker()
+            else setCalendarVisible(false)
+        }else if(canvas.isCalibrating()){canvas.stopCalibration();persist();debugButton.text="调试"}
         else if(canvas.isExpanded())canvas.closeWheel() else super.onBackPressed()
+    }
+
+    private fun setCalendarVisible(show:Boolean){
+        if(showingCalendar==show) return
+        showingCalendar=show
+        if(show){
+            if(canvas.isCalibrating()){canvas.stopCalibration();persist();debugButton.text="调试"}
+            canvas.closeWheel()
+            canvas.visibility=View.GONE
+            calendarView.configure(centerX,centerY,cfg.haptics)
+            calendarView.visibility=View.VISIBLE
+            calendarView.refresh()
+            calendarButton.text="波轮"
+        }else{
+            calendarView.closeMonthPicker()
+            calendarView.visibility=View.GONE
+            canvas.visibility=View.VISIBLE
+            calendarButton.text="日历"
+            status.text=if(apps.isEmpty())"01 / 单手波轮" else "01 / ${apps.size} 个应用"
+        }
+    }
+
+    private fun persistCalendar(){
+        pref.edit().putString("calendar_events",calendarStore.encode()).apply()
+    }
+
+    private fun openCreateEvent(date:LocalDate,defaultStartMin:Int){
+        val wrap=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(20f),dp(12f),dp(20f),dp(4f))}
+        val titleInput=EditText(this).apply{hint="日程主题，例如：设计评审";isSingleLine=true}
+        val locInput=EditText(this).apply{hint="地点（可选）";isSingleLine=true}
+        val timeRow=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL;setPadding(0,dp(8f),0,0)}
+        val startInput=EditText(this).apply{setText(CalendarFormat.hhmm(defaultStartMin));isSingleLine=true;gravity=Gravity.CENTER}
+        val dash=TextView(this).apply{text="–";setTextColor(ink);setPadding(dp(10f),0,dp(10f),0)}
+        val endInput=EditText(this).apply{setText(CalendarFormat.hhmm((defaultStartMin+60).coerceAtMost(23*60+55)));isSingleLine=true;gravity=Gravity.CENTER}
+        timeRow.addView(startInput,LinearLayout.LayoutParams(0,-2,1f))
+        timeRow.addView(dash)
+        timeRow.addView(endInput,LinearLayout.LayoutParams(0,-2,1f))
+        wrap.addView(titleInput);wrap.addView(locInput);wrap.addView(timeRow)
+
+        val d=AlertDialog.Builder(this)
+            .setTitle("新建日程 · ${CalendarFormat.monthDayCn(date)}")
+            .setView(wrap)
+            .setPositiveButton("添加"){_,_->
+                val title=titleInput.text.toString().trim().ifEmpty{"专注时段"}
+                val loc=locInput.text.toString().trim()
+                val sMin=CalendarFormat.parseHHMM(startInput.text.toString(),defaultStartMin)
+                val eMin=CalendarFormat.parseHHMM(endInput.text.toString(),(sMin+60).coerceAtMost(23*60+59)).coerceAtLeast((sMin+15).coerceAtMost(23*60+59))
+                calendarStore.add(CalendarEvent("u-${SystemClock.uptimeMillis()}",date,sMin,eMin,title,loc,""))
+                persistCalendar()
+                calendarView.refresh()
+            }
+            .setNegativeButton("取消",null)
+            .create()
+        d.setOnShowListener{
+            titleInput.requestFocus()
+            d.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
+        }
+        d.show()
     }
 
     @Suppress("DEPRECATION")
     private fun defaultCenterInCanvas(): FingerprintAnchor.Fractions? {
+        val targetView:View=if(showingCalendar) calendarView else canvas
         val metrics = if(android.os.Build.VERSION.SDK_INT>=30) windowManager.maximumWindowMetrics.bounds else null
         // Some display/window implementations report empty metrics before the window settles.
         val bounds = metrics?.takeIf { it.width()>0 && it.height()>0 } ?: Rect().apply {
@@ -110,9 +197,9 @@ class MainActivity : Activity() {
             set(0,0,size.x,size.y)
         }
         val location=IntArray(2)
-        canvas.getLocationOnScreen(location)
+        targetView.getLocationOnScreen(location)
         return FingerprintAnchor.inCanvas(bounds.left,bounds.top,bounds.width(),bounds.height(),
-            location[0],location[1],canvas.width,canvas.height)
+            location[0],location[1],targetView.width,targetView.height)
     }
     private fun updateAutomaticCenter(){
         if(centerCustomized || canvas.isCalibrating()) return
@@ -120,6 +207,7 @@ class MainActivity : Activity() {
         if(center.x==centerX && center.y==centerY) return
         centerX=center.x;centerY=center.y
         canvas.configure(cfg,centerX,centerY)
+        calendarView.configure(centerX,centerY,cfg.haptics)
     }
     private fun loadPrefs(){
         val savedX=pref.getFloat("cx",.50f)
@@ -152,7 +240,10 @@ class MainActivity : Activity() {
             "gain" to cfg.rotationGain,"accel" to cfg.acceleration,"damping" to cfg.damping,
             "snap" to cfg.snap,"swipe" to cfg.swipeDistance)
         ns.forEach{(k,v)->b.putFloat(k,v.toFloat())};b.apply()
-        if(reconfigure)canvas.configure(cfg,centerX,centerY)
+        if(reconfigure){
+            canvas.configure(cfg,centerX,centerY)
+            if(::calendarView.isInitialized) calendarView.configure(centerX,centerY,cfg.haptics)
+        }
     }
     private fun iconBitmap(drawable:Drawable): Bitmap {
         // Rasterise native adaptive/legacy launcher assets near the actual display density.
@@ -203,7 +294,7 @@ class MainActivity : Activity() {
             runOnUiThread {
                 if(destroyed)return@runOnUiThread
                 apps=entries;loading=false
-                if(!canvas.isExpanded()&&!canvas.isCalibrating()) {status.text=if(apps.isEmpty())"无可启动应用" else "01 / ${apps.size} 个应用";canvas.invalidate()}
+                if(!showingCalendar&&!canvas.isExpanded()&&!canvas.isCalibrating()) {status.text=if(apps.isEmpty())"无可启动应用" else "01 / ${apps.size} 个应用";canvas.invalidate()}
             }
         }
     }
@@ -316,7 +407,7 @@ class MainActivity : Activity() {
         action("设置模拟消息来源"){chooseSource()};action("设置固定应用"){choosePins()}
         section("指纹触点与独立环带")
         action("拖动校准圆心"){
-            panel?.dismiss();canvas.startCalibration();debugButton.text="完成";status.text="拖动圆心至指纹位置"
+            panel?.dismiss();setCalendarVisible(false);canvas.startCalibration();debugButton.text="完成";status.text="拖动圆心至指纹位置"
         }
         slider("圆心 X（操作区比例）",.1,.9,centerX.toDouble()){centerX=it.toFloat();centerCustomized=true}
         slider("圆心 Y（操作区比例）",.30,.97,centerY.toDouble()){centerY=it.toFloat();centerCustomized=true}
