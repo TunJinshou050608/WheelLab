@@ -89,8 +89,8 @@ class CalendarVisualQaTest {
         val g = calView.geometry()
         val screenOrbY = loc[1] + g.orbY * den
         assertEquals(h * FingerprintAnchor.SCREEN_Y.toDouble(), screenOrbY, 2.5)
-        assertEquals(6.5, g.orbTopGapInDock, 0.01)
-        assertEquals(6.5, g.orbBottomGapInDock, 0.01)
+        assertEquals(6.0, g.orbTopGapInDock, 0.01)
+        assertEquals(6.0, g.orbBottomGapInDock, 0.01)
 
         // 2. Scroll down -> floating top island visible + solid black ↑ return orb!
         val store = field<com.wheellab.calendar.CalendarStore>(activity, "calendarStore")

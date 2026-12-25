@@ -32,6 +32,8 @@ class MainActivity : Activity() {
     private lateinit var canvas: WheelView
     private lateinit var calendarView: CalendarCardView
     private lateinit var calendarStore: CalendarStore
+    private lateinit var headerView: LinearLayout
+    private lateinit var calendarExitButton: TextView
     private lateinit var status: TextView
     private lateinit var calendarButton: TextView
     private lateinit var debugButton: TextView
@@ -66,13 +68,13 @@ class MainActivity : Activity() {
                 insets.systemWindowInsetRight,insets.systemWindowInsetBottom)
             insets
         }
-        val header=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL
+        headerView=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL
             setPadding(dp(24f),dp(16f),dp(18f),dp(10f))}
         val titles=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
         titles.addView(TextView(this).apply{text="WheelLab";textSize=23f;letterSpacing=-0.036f;setTextColor(ink);typeface=Typeface.create("sans-serif-medium",0);includeFontPadding=false})
         status=TextView(this).apply{text="01 / 单手波轮";textSize=12f;setTextColor(Color.rgb(123,123,121));setPadding(0,dp(6f),0,0);includeFontPadding=false}
         titles.addView(status)
-        header.addView(titles,LinearLayout.LayoutParams(0,-2,1f))
+        headerView.addView(titles,LinearLayout.LayoutParams(0,-2,1f))
         calendarButton=TextView(this).apply {
             text="日历";textSize=13f;setTextColor(ink);gravity=Gravity.CENTER
             background=null
@@ -81,7 +83,7 @@ class MainActivity : Activity() {
             contentDescription="调试切换日历视图"
             setOnClickListener { setCalendarVisible(!showingCalendar) }
         }
-        header.addView(calendarButton,LinearLayout.LayoutParams(-2,-2))
+        headerView.addView(calendarButton,LinearLayout.LayoutParams(-2,-2))
         debugButton=TextView(this).apply {
             text="调试";textSize=13f;setTextColor(ink);gravity=Gravity.CENTER
             background=null
@@ -94,8 +96,8 @@ class MainActivity : Activity() {
                 }else settings()
             }
         }
-        header.addView(debugButton,LinearLayout.LayoutParams(-2,-2))
-        root.addView(header)
+        headerView.addView(debugButton,LinearLayout.LayoutParams(-2,-2))
+        root.addView(headerView)
         val stage=FrameLayout(this)
         canvas=WheelView(this,cfg,centerX,centerY,
             items={ordered()},
@@ -106,9 +108,17 @@ class MainActivity : Activity() {
         calendarView=CalendarCardView(this,calendarStore,centerX,centerY,
             onRequestCreate={date,startMin->openCreateEvent(date,startMin)},
             onStoreChanged={persistCalendar()},
-            onStatus={if(showingCalendar)status.text=it}).apply { visibility=View.GONE }
+            onStatus={}).apply { visibility=View.GONE }
+        calendarExitButton=TextView(this).apply {
+            text="← 波轮";textSize=12.5f;setTextColor(Color.rgb(123,123,121));gravity=Gravity.CENTER
+            background=null;setPadding(dp(14f),dp(10f),dp(16f),dp(10f))
+            minHeight=dp(40f);isClickable=true;isFocusable=true;visibility=View.GONE
+            contentDescription="返回单手波轮"
+            setOnClickListener { setCalendarVisible(false) }
+        }
         stage.addView(canvas,FrameLayout.LayoutParams(-1,-1))
         stage.addView(calendarView,FrameLayout.LayoutParams(-1,-1))
+        stage.addView(calendarExitButton,FrameLayout.LayoutParams(-2,-2,Gravity.TOP or Gravity.END).apply{topMargin=dp(6f);rightMargin=dp(4f)})
         root.addView(stage,LinearLayout.LayoutParams(-1,0,1f))
         setContentView(root)
         // Recalculate when the canvas or its screen offset changes (header, system bars, insets).
@@ -134,16 +144,20 @@ class MainActivity : Activity() {
         if(show){
             if(canvas.isCalibrating()){canvas.stopCalibration();persist();debugButton.text="调试"}
             canvas.closeWheel()
+            headerView.visibility=View.GONE
             canvas.visibility=View.GONE
-            calendarView.configure(centerX,centerY,cfg.haptics)
             calendarView.visibility=View.VISIBLE
+            calendarExitButton.visibility=View.VISIBLE
+            calendarView.post { updateAutomaticCenter(); calendarView.configure(centerX,centerY,cfg.haptics); calendarView.refresh() }
+            calendarView.configure(centerX,centerY,cfg.haptics)
             calendarView.refresh()
-            calendarButton.text="波轮"
         }else{
             calendarView.closeMonthPicker()
             calendarView.visibility=View.GONE
+            calendarExitButton.visibility=View.GONE
+            headerView.visibility=View.VISIBLE
             canvas.visibility=View.VISIBLE
-            calendarButton.text="日历"
+            canvas.post { updateAutomaticCenter() }
             status.text=if(apps.isEmpty())"01 / 单手波轮" else "01 / ${apps.size} 个应用"
         }
     }

@@ -21,14 +21,14 @@ class CalendarEngineTest {
         assertEquals(fingerX, g.orbX, 0.01)
         assertEquals(fingerY, g.orbY, 0.01)
         assertEquals(CardGeometry.DOCK_HEIGHT_DP, g.dockHeight, 0.001)
-        // Exact 6.5dp concentric vertical symmetry inside the 59dp flush bottom dock
-        assertEquals(6.5, g.orbTopGapInDock, 0.001)
-        assertEquals(6.5, g.orbBottomGapInDock, 0.001)
+        // Exact 6.0dp concentric vertical symmetry inside the 56dp flush tonal dock
+        assertEquals(6.0, g.orbTopGapInDock, 0.001)
+        assertEquals(6.0, g.orbBottomGapInDock, 0.001)
         // Zero dead space below the flush dock inside the card
         assertEquals(g.bottom, g.dockTop + g.dockHeight, 0.001)
         // Sleek portrait card proportion (not squat)
         val ratio = g.height / g.width
-        assertTrue("card H/W should be sleek portrait, was $ratio", ratio in 1.50..1.72)
+        assertTrue("card H/W should be sleek portrait, was $ratio", ratio in 1.48..1.66)
     }
 
     @Test

@@ -37,9 +37,10 @@ class CalendarCardView(
 
     val engine = CalendarEngine()
 
-    // WheelLab unified neutral palette + Signal Vermilion reserved for NOW
+    // WheelLab unified neutral palette + Material 3 / Apple tonal surface separation
     private val paper = Color.rgb(250, 250, 249)
     private val cardSurface = Color.WHITE
+    private val tonalSurface = Color.rgb(245, 245, 247)
     private val ink = Color.rgb(29, 29, 29)
     private val ink2 = Color.rgb(110, 110, 115)
     private val ink3 = Color.rgb(174, 174, 178)
@@ -47,13 +48,11 @@ class CalendarCardView(
     private val accentSoft = Color.argb(24, 224, 58, 43)
     private val accentTrack = Color.argb(38, 224, 58, 43)
     private val accentElapsed = Color.argb(102, 224, 58, 43)
-    private val hairline = Color.argb(16, 0, 0, 0)
-    private val spineColor = Color.argb(25, 0, 0, 0)
-    private val cardBorder = Color.argb(18, 0, 0, 0)
-    private val dockBg = Color.rgb(250, 250, 252)
-    private val dockBorder = Color.argb(19, 0, 0, 0)
-    private val islandBg = Color.WHITE
-    private val islandBorder = Color.argb(22, 0, 0, 0)
+    private val hairline = Color.argb(13, 0, 0, 0)
+    private val spineColor = Color.argb(24, 0, 0, 0)
+    private val cardBorder = Color.argb(15, 0, 0, 0)
+    private val dockBg = tonalSurface
+    private val islandBg = tonalSurface
     private val solidBg = Color.rgb(22, 22, 24)
 
     private val normalFace = Typeface.create("sans-serif", Typeface.NORMAL)
@@ -247,7 +246,7 @@ class CalendarCardView(
 
     private fun measureScheduleContent(geom: CardGeometry, schedule: DaySchedule) {
         val isToday = engine.selectedDayOffset == 0
-        var y = 20.0 + 30.0 + 4.0 // inline header (20 top + 22 title + 8 bottom) + 4 top pad
+        var y = 22.0 + 24.0 + 18.0 // editorial header (22 top + 24 title + 18 group gap)
         var nowY: Double? = null
 
         if (schedule.totalCount == 0) {
@@ -259,30 +258,30 @@ class CalendarCardView(
         } else {
             if (schedule.past.isNotEmpty()) {
                 if (isToday && engine.collapsePast) {
-                    y += 38.0
+                    y += 36.0
                 } else {
                     for (ev in schedule.past) {
-                        y += 38.0 + if (ev.id == expandedEventId) expandedHeight(ev, geom.width - 108.0) else 0.0
+                        y += 36.0 + if (ev.id == expandedEventId) expandedHeight(ev, geom.width - 108.0) else 0.0
                     }
                 }
             }
             if (isToday) {
                 val ong = schedule.ongoing
                 if (ong != null) {
-                    nowY = y + 28.0
-                    y += 104.0 + if (ong.id == expandedEventId) expandedHeight(ong, geom.width - 126.0) else 0.0
+                    nowY = y + 25.0
+                    y += 90.0 + if (ong.id == expandedEventId) expandedHeight(ong, geom.width - 126.0) else 0.0
                 } else {
                     nowY = y + 20.0
                     y += 40.0
                 }
             }
             for (ev in schedule.upcoming) {
-                y += 66.0 + if (ev.id == expandedEventId) expandedHeight(ev, geom.width - 108.0) else 0.0
+                y += 62.0 + if (ev.id == expandedEventId) expandedHeight(ev, geom.width - 108.0) else 0.0
             }
             y += 34.0 // footer "今日共 N 项"
         }
         lastNowContentYDp = nowY
-        lastContentHeightDp = y + CardGeometry.DOCK_HEIGHT_DP + 16.0
+        lastContentHeightDp = y + CardGeometry.DOCK_HEIGHT_DP + 14.0
     }
 
     private fun expandedHeight(ev: CalendarEvent, availW: Double): Double {
@@ -574,16 +573,18 @@ class CalendarCardView(
         val rad = geom.radius.toFloat()
         cardRect.set(l, t, r, b)
 
-        // LAYER 0: Sovereign Card outer downward elevation shadow + pure white surface
+        // LAYER 0: Sovereign Card refined two-step downward elevation (crisp contact + soft lift, zero muddy halo)
         shadowPen.reset()
         shadowPen.isAntiAlias = true
         shadowPen.style = Paint.Style.FILL
         shadowPen.color = cardSurface
-        shadowPen.setShadowLayer(22f, 0f, 9f, Color.argb(20, 0, 0, 0))
+        shadowPen.setShadowLayer(18f, 0f, 8f, Color.argb(14, 0, 0, 0))
+        c.drawRoundRect(cardRect, rad, rad, shadowPen)
+        shadowPen.setShadowLayer(4f, 0f, 1.5f, Color.argb(10, 0, 0, 0))
         c.drawRoundRect(cardRect, rad, rad, shadowPen)
         shadowPen.clearShadowLayer()
 
-        // LAYER 1: Clipped Sovereign Card interior (bulletproof R32 concentric clip)
+        // LAYER 1: Clipped Sovereign Card interior (bulletproof R28 concentric clip)
         cardPath.reset()
         cardPath.addRoundRect(cardRect, rad, rad, Path.Direction.CW)
         val clipSave = c.save()
@@ -600,9 +601,9 @@ class CalendarCardView(
 
         c.restoreToCount(clipSave)
 
-        // Crisp 0.75dp perimeter hairline outside clip so rounded border is razor-sharp
+        // Whisper perimeter hairline outside clip so rounded border is crisp on pure paper
         pen.style = Paint.Style.STROKE
-        pen.strokeWidth = 0.75f
+        pen.strokeWidth = 0.6f
         pen.color = cardBorder
         c.drawRoundRect(cardRect, rad, rad, pen)
 
@@ -614,41 +615,43 @@ class CalendarCardView(
         val nowM = nowMinutes()
         val nowStr = CalendarFormat.hhmm(nowM)
         val scroll = engine.visualScrollY.toFloat()
-        val contentLeft = (geom.left + 20.0).toFloat()
+        val contentLeft = (geom.left + 22.0).toFloat()
         val contentRight = (geom.right - 20.0).toFloat()
-        val timeRight = contentLeft + 42f
-        val spineX = contentLeft + 52.5f
-        val bodyLeft = contentLeft + 71f
+        val timeRight = contentLeft + 41f
+        val spineX = contentLeft + 52f
+        val bodyLeft = contentLeft + 70f
 
         val baseTop = geom.top.toFloat() - scroll
-        var y = baseTop + 20f
+        var y = baseTop + 22f
 
-        // 1. Scrollable Inline Editorial Date Heading (scrolls naturally off top -> zero sticky wall)
+        // 1. Scrollable Editorial Date Heading with clear group separation (Proximity Law)
         val dateText = CalendarFormat.monthDayCn(dt)
         val weekText = CalendarFormat.weekdayCn(dt)
         pen.style = Paint.Style.FILL
         pen.typeface = mediumFace
-        pen.textSize = 22f
+        pen.textSize = 23f
+        pen.letterSpacing = -0.028f
         pen.textAlign = Paint.Align.LEFT
         pen.fontFeatureSettings = "tnum"
         pen.color = ink
         val dateWidth = pen.measureText(dateText)
-        c.drawText(dateText, contentLeft, y + 20f, pen)
+        c.drawText(dateText, contentLeft, y + 21f, pen)
 
+        pen.letterSpacing = 0f
         pen.typeface = normalFace
         pen.textSize = 13.5f
         pen.color = ink2
         val weekWidth = pen.measureText(weekText)
-        c.drawText(weekText, contentLeft + dateWidth + 8f, y + 20f, pen)
+        c.drawText(weekText, contentLeft + dateWidth + 9f, y + 21f, pen)
 
         if (y + 30f > geom.top && y < geom.dockTop) {
-            hitTargets.add(HitTarget(RectF(contentLeft - 4f, y - 4f, contentLeft + dateWidth + weekWidth + 16f, y + 28f), "header"))
+            hitTargets.add(HitTarget(RectF(contentLeft - 4f, y - 4f, contentLeft + dateWidth + weekWidth + 16f, y + 30f), "header"))
         }
-        y += 34f
+        y += 42f
 
-        val spineStartY = y + 18f
+        val spineStartY = y + 17f
         val nowNodeY = lastNowContentYDp?.let { geom.top.toFloat() - scroll + it.toFloat() }
-        val footerDotY = geom.top.toFloat() - scroll + (lastContentHeightDp - CardGeometry.DOCK_HEIGHT_DP - 16.0 - 16.0).toFloat()
+        val footerDotY = geom.top.toFloat() - scroll + (lastContentHeightDp - CardGeometry.DOCK_HEIGHT_DP - 14.0 - 16.0).toFloat()
 
         // 2. Continuous Vertical Hairline Spine + Elapsed Vermilion Thread
         if (schedule.totalCount > 0 && footerDotY > spineStartY) {
@@ -687,7 +690,7 @@ class CalendarCardView(
         // 3. Past Events (or compact collapsed line)
         if (schedule.past.isNotEmpty()) {
             if (isToday && engine.collapsePast) {
-                val cy = y + 18f
+                val cy = y + 17f
                 drawRightText(c, CalendarFormat.hhmm(schedule.past.first().startMin), timeRight, cy + 4.5f, 12.5f, ink3, false)
                 drawHollowOrDotNode(c, spineX, cy, 3f, accent, hollow = true)
                 pen.style = Paint.Style.FILL
@@ -696,11 +699,11 @@ class CalendarCardView(
                 pen.color = ink3
                 pen.textAlign = Paint.Align.LEFT
                 c.drawText("已过 ${schedule.past.size} 项 · 展开", bodyLeft, cy + 4.5f, pen)
-                hitTargets.add(HitTarget(RectF(bodyLeft - 4f, y, contentRight, y + 36f), "expand_past"))
-                y += 38f
+                hitTargets.add(HitTarget(RectF(bodyLeft - 4f, y, contentRight, y + 34f), "expand_past"))
+                y += 36f
             } else {
                 for (ev in schedule.past) {
-                    val cy = y + 18f
+                    val cy = y + 17f
                     drawRightText(c, CalendarFormat.hhmm(ev.startMin), timeRight, cy + 4.5f, 12.5f, ink3, false)
                     drawHollowOrDotNode(c, spineX, cy, 3f, ink3, hollow = true)
                     pen.style = Paint.Style.FILL
@@ -709,9 +712,9 @@ class CalendarCardView(
                     pen.color = ink3
                     pen.textAlign = Paint.Align.LEFT
                     c.drawText(ellipsize(ev.title, contentRight - bodyLeft, pen), bodyLeft, cy + 5f, pen)
-                    var rowH = 38f
+                    var rowH = 36f
                     if (ev.id == expandedEventId) {
-                        rowH += drawInlineDetails(c, ev, bodyLeft, y + 36f, contentRight)
+                        rowH += drawInlineDetails(c, ev, bodyLeft, y + 34f, contentRight)
                     }
                     if (y + rowH > geom.top && y < geom.dockTop) {
                         hitTargets.add(HitTarget(RectF(bodyLeft - 6f, y, contentRight, y + rowH), "event", ev.id))
@@ -721,104 +724,95 @@ class CalendarCardView(
             }
         }
 
-        // 4. Live NOW Anchor (Elevated 2-line Spotlight Card or Standalone Now Rule)
+        // 4. Live NOW Anchor — Clean Tonal Inset Container (ZERO nested drop shadow / card-in-card clutter!)
         if (isToday) {
             val ong = schedule.ongoing
             if (ong != null) {
-                val cy = y + 28f
+                val cy = y + 25f
                 drawRightText(c, nowStr, timeRight, cy + 4.5f, 13f, accent, true)
                 drawHollowOrDotNode(c, spineX, cy, 4f, accent, hollow = false)
 
                 val expH = if (ong.id == expandedEventId) expandedHeight(ong, (contentRight - bodyLeft - 28f).toDouble()).toFloat() else 0f
-                val cardH = 84f + expH
-                tempRect.set(bodyLeft - 2f, y + 10f, contentRight, y + 10f + cardH)
+                val cardH = 74f + expH
+                tempRect.set(bodyLeft - 4f, y + 8f, contentRight, y + 8f + cardH)
 
-                shadowPen.reset()
-                shadowPen.isAntiAlias = true
-                shadowPen.style = Paint.Style.FILL
-                shadowPen.color = cardSurface
-                shadowPen.setShadowLayer(12f, 0f, 4f, Color.argb(18, 0, 0, 0))
-                c.drawRoundRect(tempRect, 18f, 18f, shadowPen)
-                shadowPen.clearShadowLayer()
+                pen.style = Paint.Style.FILL
+                pen.color = tonalSurface
+                c.drawRoundRect(tempRect, 16f, 16f, pen)
 
-                pen.style = Paint.Style.STROKE
-                pen.strokeWidth = 0.75f
-                pen.color = Color.argb(20, 0, 0, 0)
-                c.drawRoundRect(tempRect, 18f, 18f, pen)
-
-                val padL = tempRect.left + 15f
-                val padR = tempRect.right - 15f
+                val padL = tempRect.left + 14f
+                val padR = tempRect.right - 14f
                 pen.style = Paint.Style.FILL
                 pen.typeface = mediumFace
-                pen.textSize = 15.5f
+                pen.textSize = 15f
                 pen.color = ink
                 pen.textAlign = Paint.Align.LEFT
-                c.drawText(ellipsize(ong.title, padR - padL, pen), padL, tempRect.top + 27f, pen)
+                c.drawText(ellipsize(ong.title, padR - padL, pen), padL, tempRect.top + 25f, pen)
 
                 val rem = (ong.endMin - nowM).coerceAtLeast(1)
                 val remText = "剩 $rem 分钟"
-                pen.textSize = 13f
+                pen.textSize = 12.5f
                 pen.typeface = mediumFace
                 pen.color = accent
                 val remW = pen.measureText(remText)
                 pen.textAlign = Paint.Align.RIGHT
-                c.drawText(remText, padR, tempRect.top + 48f, pen)
+                c.drawText(remText, padR, tempRect.top + 45f, pen)
 
                 pen.typeface = normalFace
                 pen.color = ink2
                 pen.textAlign = Paint.Align.LEFT
                 val sub = ong.location.ifBlank { "${CalendarFormat.hhmm(ong.startMin)} – ${CalendarFormat.hhmm(ong.endMin)}" }
-                c.drawText(ellipsize(sub, (padR - padL - remW - 10f).coerceAtLeast(40f), pen), padL, tempRect.top + 48f, pen)
+                c.drawText(ellipsize(sub, (padR - padL - remW - 10f).coerceAtLeast(40f), pen), padL, tempRect.top + 45f, pen)
 
-                // Inset 2dp progress bar
+                // Crisp inset 2.4dp vermilion progress bar
                 val pct = ((nowM - ong.startMin).toFloat() / ong.durationMin.toFloat()).coerceIn(0.06f, 0.94f)
-                val barY = tempRect.top + 66f
+                val barY = tempRect.top + 60f
                 pen.style = Paint.Style.FILL
                 pen.color = accentTrack
-                c.drawRoundRect(padL, barY, padR, barY + 2.2f, 1.1f, 1.1f, pen)
+                c.drawRoundRect(padL, barY, padR, barY + 2.4f, 1.2f, 1.2f, pen)
                 pen.color = accent
-                c.drawRoundRect(padL, barY, padL + (padR - padL) * pct, barY + 2.2f, 1.1f, 1.1f, pen)
+                c.drawRoundRect(padL, barY, padL + (padR - padL) * pct, barY + 2.4f, 1.2f, 1.2f, pen)
 
                 if (ong.id == expandedEventId) {
-                    drawInlineDetails(c, ong, padL, tempRect.top + 78f, padR)
+                    drawInlineDetails(c, ong, padL, tempRect.top + 70f, padR)
                 }
                 if (tempRect.bottom > geom.top && tempRect.top < geom.dockTop) {
                     hitTargets.add(HitTarget(RectF(tempRect), "event", ong.id))
                 }
-                y += 104f + expH
+                y += 90f + expH
             } else {
                 drawStandaloneNowRow(c, y, timeRight, spineX, bodyLeft, contentRight, nowStr, schedule.upcoming.firstOrNull())
                 y += 40f
             }
         }
 
-        // 5. Upcoming Borderless Rows with Inset Hairlines
+        // 5. Upcoming Borderless Rows with Whisper Inset Hairlines
         for ((idx, ev) in schedule.upcoming.withIndex()) {
-            val cy = y + 23f
+            val cy = y + 21f
             drawRightText(c, CalendarFormat.hhmm(ev.startMin), timeRight, cy + 4.5f, 13f, ink2, false)
-            drawHollowOrDotNode(c, spineX, cy, 3f, Color.argb(168, 29, 29, 29), hollow = false)
+            drawHollowOrDotNode(c, spineX, cy, 3f, Color.argb(165, 29, 29, 29), hollow = false)
 
             pen.style = Paint.Style.FILL
             pen.typeface = mediumFace
-            pen.textSize = 15.5f
+            pen.textSize = 15f
             pen.color = ink
             pen.textAlign = Paint.Align.LEFT
-            c.drawText(ellipsize(ev.title, contentRight - bodyLeft, pen), bodyLeft, y + 28f, pen)
+            c.drawText(ellipsize(ev.title, contentRight - bodyLeft, pen), bodyLeft, y + 26f, pen)
 
             pen.typeface = normalFace
-            pen.textSize = 13f
+            pen.textSize = 12.5f
             pen.color = ink2
             val dur = CalendarFormat.durationCn(ev.durationMin)
             val meta = if (ev.location.isNotBlank()) "${ev.location} · $dur" else dur
-            c.drawText(ellipsize(meta, contentRight - bodyLeft, pen), bodyLeft, y + 48f, pen)
+            c.drawText(ellipsize(meta, contentRight - bodyLeft, pen), bodyLeft, y + 45f, pen)
 
-            var rowH = 66f
+            var rowH = 62f
             if (ev.id == expandedEventId) {
-                rowH += drawInlineDetails(c, ev, bodyLeft, y + 60f, contentRight)
+                rowH += drawInlineDetails(c, ev, bodyLeft, y + 56f, contentRight)
             }
             if (idx < schedule.upcoming.lastIndex) {
                 pen.style = Paint.Style.STROKE
-                pen.strokeWidth = 0.7f
+                pen.strokeWidth = 0.6f
                 pen.color = hairline
                 c.drawLine(bodyLeft, y + rowH - 0.5f, contentRight, y + rowH - 0.5f, pen)
             }
@@ -830,10 +824,10 @@ class CalendarCardView(
 
         // 6. Quiet Day Summary Footer
         val fDotY = y + 18f
-        drawHollowOrDotNode(c, spineX, fDotY, 2f, Color.argb(150, 174, 174, 178), hollow = false)
+        drawHollowOrDotNode(c, spineX, fDotY, 2f, Color.argb(145, 174, 174, 178), hollow = false)
         pen.style = Paint.Style.FILL
         pen.typeface = normalFace
-        pen.textSize = 12.5f
+        pen.textSize = 12f
         pen.color = ink3
         pen.textAlign = Paint.Align.LEFT
         c.drawText("${if (isToday) "今日" else "当日"}共 ${schedule.totalCount} 项", bodyLeft, fDotY + 4f, pen)
@@ -866,7 +860,7 @@ class CalendarCardView(
 
     private fun drawInlineDetails(c: Canvas, ev: CalendarEvent, left: Float, top: Float, right: Float): Float {
         pen.style = Paint.Style.STROKE
-        pen.strokeWidth = 0.7f
+        pen.strokeWidth = 0.6f
         pen.color = hairline
         c.drawLine(left, top, right, top, pen)
         var cy = top + 16f
@@ -905,54 +899,64 @@ class CalendarCardView(
         val p = engine.islandProgress.toFloat()
         if (p <= 0.01f) return
 
+        // Short 42dp silky white feather at the very top curve so scrolling text dissolves
+        // gracefully before entering the floating island zone (never harshly amputated!).
+        val fadeH = 44f
+        val topY = geom.top.toFloat()
+        pen.style = Paint.Style.FILL
+        pen.shader = LinearGradient(
+            0f, topY, 0f, topY + fadeH,
+            intArrayOf(
+                Color.argb((255 * p).roundToInt(), 255, 255, 255),
+                Color.argb((240 * p).roundToInt(), 255, 255, 255),
+                Color.argb(0, 255, 255, 255)
+            ),
+            floatArrayOf(0f, 0.45f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        c.drawRect(geom.left.toFloat(), topY, geom.right.toFloat(), topY + fadeH, pen)
+        pen.shader = null
+
         val dateStr = CalendarFormat.monthDayCn(dt)
         val weekStr = CalendarFormat.weekdayCn(dt)
         pen.typeface = mediumFace
-        pen.textSize = 13f
+        pen.textSize = 12.5f
         val wDate = pen.measureText(dateStr)
         pen.typeface = normalFace
-        pen.textSize = 12.5f
+        pen.textSize = 12f
         val wWeek = pen.measureText(weekStr)
-        val pillW = wDate + wWeek + 40f
+        val pillW = wDate + wWeek + 36f
         val pillH = CardGeometry.TOP_ISLAND_HEIGHT_DP.toFloat()
         val cx = ((geom.left + geom.right) * 0.5).toFloat()
-        val top = (geom.top + CardGeometry.TOP_ISLAND_TOP_DP).toFloat() - (1f - p) * 12f
+        val top = (geom.top + CardGeometry.TOP_ISLAND_TOP_DP).toFloat() - (1f - p) * 10f
         val scale = 0.94f + 0.06f * p
 
         val save = c.save()
         c.scale(scale, scale, cx, top + pillH * 0.5f)
         tempRect.set(cx - pillW * 0.5f, top, cx + pillW * 0.5f, top + pillH)
 
-        shadowPen.reset()
-        shadowPen.isAntiAlias = true
-        shadowPen.style = Paint.Style.FILL
-        shadowPen.color = Color.argb((Color.alpha(islandBg) * p).roundToInt(), 255, 255, 255)
-        shadowPen.setShadowLayer(14f, 0f, 5f, Color.argb((26 * p).roundToInt(), 0, 0, 0))
-        c.drawRoundRect(tempRect, pillH * 0.5f, pillH * 0.5f, shadowPen)
-        shadowPen.clearShadowLayer()
-
-        pen.style = Paint.Style.STROKE
-        pen.strokeWidth = 0.6f
-        pen.color = Color.argb((22 * p).roundToInt(), 0, 0, 0)
+        // Clean tonal pill (zero heavy shadow box)
+        pen.style = Paint.Style.FILL
+        pen.color = Color.argb((255 * p).roundToInt(), Color.red(islandBg), Color.green(islandBg), Color.blue(islandBg))
         c.drawRoundRect(tempRect, pillH * 0.5f, pillH * 0.5f, pen)
 
-        val baseY = tempRect.centerY() + 4.5f
-        val startX = tempRect.left + 13f
+        val baseY = tempRect.centerY() + 4.2f
+        val startX = tempRect.left + 12f
         pen.style = Paint.Style.FILL
         pen.textAlign = Paint.Align.LEFT
         pen.typeface = mediumFace
-        pen.textSize = 13f
+        pen.textSize = 12.5f
         pen.color = Color.argb((255 * p).roundToInt(), 29, 29, 29)
         c.drawText(dateStr, startX, baseY, pen)
 
         pen.typeface = normalFace
         pen.textSize = 11f
         pen.color = Color.argb((255 * p).roundToInt(), 174, 174, 178)
-        c.drawText("·", startX + wDate + 5.5f, baseY - 0.5f, pen)
+        c.drawText("·", startX + wDate + 4.5f, baseY - 0.5f, pen)
 
-        pen.textSize = 12.5f
+        pen.textSize = 12f
         pen.color = Color.argb((255 * p).roundToInt(), 110, 110, 115)
-        c.drawText(weekStr, startX + wDate + 14f, baseY, pen)
+        c.drawText(weekStr, startX + wDate + 12f, baseY, pen)
 
         c.restoreToCount(save)
 
@@ -968,15 +972,10 @@ class CalendarCardView(
         val db = geom.bottom.toFloat()
         val dw = dr - dl
 
-        // Frosted flush dock surface + whisper-thin top hairline
+        // Pure Apple / Material 3 tonal surface separation — ZERO hard horizontal divider rule!
         pen.style = Paint.Style.FILL
         pen.color = dockBg
         c.drawRect(dl, dt, dr, db, pen)
-
-        pen.style = Paint.Style.STROKE
-        pen.strokeWidth = 0.6f
-        pen.color = dockBorder
-        c.drawLine(dl, dt + 0.3f, dr, dt + 0.3f, pen)
 
         // Continuous date numerals inside a narrow compositing layer with WheelLab's smooth DST_IN edge mask
         val layer = c.saveLayer(dl, dt, dr, db, null)
@@ -987,7 +986,7 @@ class CalendarCardView(
 
         pen.style = Paint.Style.FILL
         pen.textAlign = Paint.Align.CENTER
-        pen.textSize = 14.5f
+        pen.textSize = 14f
         pen.fontFeatureSettings = "tnum"
 
         for (dayOff in lo..hi) {
@@ -1045,7 +1044,7 @@ class CalendarCardView(
             shadowPen.isAntiAlias = true
             shadowPen.style = Paint.Style.FILL
             shadowPen.color = solidBg
-            shadowPen.setShadowLayer(10f, 0f, 4f, Color.argb(46, 0, 0, 0))
+            shadowPen.setShadowLayer(10f, 0f, 4f, Color.argb(40, 0, 0, 0))
             c.drawRoundRect(tempRect, hh * 0.5f, hh * 0.5f, shadowPen)
             shadowPen.clearShadowLayer()
             pen.style = Paint.Style.FILL
@@ -1062,10 +1061,10 @@ class CalendarCardView(
         shadowPen.style = Paint.Style.FILL
         shadowPen.color = if (groundedWhite) cardSurface else solidBg
         shadowPen.setShadowLayer(
-            if (groundedWhite) 10f else 12f,
+            if (groundedWhite) 7f else 10f,
             0f,
-            if (groundedWhite) 3f else 4f,
-            Color.argb(if (groundedWhite) 26 else 52, 0, 0, 0)
+            if (groundedWhite) 2f else 3.5f,
+            Color.argb(if (groundedWhite) 22 else 44, 0, 0, 0)
         )
         c.drawCircle(cx, cy, r, shadowPen)
         shadowPen.clearShadowLayer()
