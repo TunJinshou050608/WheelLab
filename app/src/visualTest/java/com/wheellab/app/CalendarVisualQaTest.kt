@@ -93,15 +93,19 @@ class CalendarVisualQaTest {
         assertEquals(6.5, g.orbBottomGapInDock, 0.01)
 
         // 2. Scroll down -> floating top island visible + solid black ↑ return orb!
+        val store = field<com.wheellab.calendar.CalendarStore>(activity, "calendarStore")
+        store.add(com.wheellab.calendar.CalendarEvent("qa-late-1", store.today, 23 * 60 + 5, 23 * 60 + 30, "复盘记录", "书房", ""))
+        store.add(com.wheellab.calendar.CalendarEvent("qa-late-2", store.today, 23 * 60 + 35, 23 * 60 + 55, "明日准备", "家中", ""))
+        calView.refresh()
         var down = SystemClock.uptimeMillis()
         val midX = (g.orbX * den).toFloat()
-        val midY = ((g.top + 260.0) * den).toFloat()
+        val midY = ((g.top + 320.0) * den).toFloat()
         touch(calView, MotionEvent.ACTION_DOWN, midX, midY, down)
-        for (i in 1..12) {
+        for (i in 1..14) {
             advance(12)
-            touch(calView, MotionEvent.ACTION_MOVE, midX, midY - i * 16f * den, down)
+            touch(calView, MotionEvent.ACTION_MOVE, midX, midY - i * 18f * den, down)
         }
-        touch(calView, MotionEvent.ACTION_UP, midX, midY - 192f * den, down)
+        touch(calView, MotionEvent.ACTION_UP, midX, midY - 252f * den, down)
         advance(650)
         assertTrue("top floating island should be visible when scrolled", calView.engine.islandVisible)
         assertEquals(SuperVisualMode.RETURN_UP, calView.engine.superMode)

@@ -26,6 +26,9 @@ class CalendarEngineTest {
         assertEquals(6.5, g.orbBottomGapInDock, 0.001)
         // Zero dead space below the flush dock inside the card
         assertEquals(g.bottom, g.dockTop + g.dockHeight, 0.001)
+        // Sleek portrait card proportion (not squat)
+        val ratio = g.height / g.width
+        assertTrue("card H/W should be sleek portrait, was $ratio", ratio in 1.50..1.72)
     }
 
     @Test

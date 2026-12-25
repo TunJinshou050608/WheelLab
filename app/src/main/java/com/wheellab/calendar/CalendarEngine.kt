@@ -40,8 +40,8 @@ data class CardGeometry(
     fun containsOrb(x: Double, y: Double): Boolean = hypot(x - orbX, y - orbY) <= orbRadius + 8.0
 
     companion object {
-        const val SIDE_MARGIN_DP = 12.0
-        const val CARD_RADIUS_DP = 32.0
+        const val SIDE_MARGIN_DP = 16.0
+        const val CARD_RADIUS_DP = 28.0
         const val DOCK_HEIGHT_DP = 59.0
         const val ORB_DIAMETER_DP = 46.0
         const val SLOT_DP = 46.0
@@ -52,13 +52,16 @@ data class CardGeometry(
             val w = canvasWidth.coerceAtLeast(240.0)
             val h = canvasHeight.coerceAtLeast(320.0)
             val margin = SIDE_MARGIN_DP.coerceAtMost(w * 0.06)
+            val cardWidth = (w - margin * 2.0).coerceAtLeast(200.0)
             val halfDock = DOCK_HEIGHT_DP * 0.5
             // Lock bottom edge flush to the 59dp dock centered on the physical fingerprint.
             val orbY = fingerY.coerceIn(DOCK_HEIGHT_DP + 140.0, h - halfDock - 6.0)
             val bottom = orbY + halfDock
             val dockTop = bottom - DOCK_HEIGHT_DP
-            val preferredHeight = min(h * 0.72, 540.0)
-            val top = (bottom - preferredHeight).coerceIn(10.0, (dockTop - 180.0).coerceAtLeast(10.0))
+            // Preserve a sleek portrait card proportion (~1.54-1.66 H/W) rather than a squat 540dp cap,
+            // eliminating the awkward empty forehead below the top header on tall phones.
+            val targetHeight = cardWidth * 1.66
+            val top = (bottom - targetHeight).coerceIn(10.0, (dockTop - 180.0).coerceAtLeast(10.0))
             val orbX = fingerX.coerceIn(margin + ORB_DIAMETER_DP, w - margin - ORB_DIAMETER_DP)
             return CardGeometry(
                 left = margin,
